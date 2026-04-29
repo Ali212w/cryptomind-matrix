@@ -2,20 +2,44 @@ import { Bell, User, Power, RefreshCw } from 'lucide-react';
 
 interface HeaderProps {
   onRefresh: () => void;
+  apiOnline?: boolean | null;
 }
 
-export default function Header({ onRefresh }: HeaderProps) {
+export default function Header({ onRefresh, apiOnline }: HeaderProps) {
+  const statusLabel =
+    apiOnline === null
+      ? 'جاري الفحص...'
+      : apiOnline
+      ? 'متصل بالخادم'
+      : 'وضع غير متصل';
+  const statusColor =
+    apiOnline === null
+      ? 'text-gray-400 bg-gray-700/40 border-gray-600/40'
+      : apiOnline
+      ? 'text-cmm-green bg-cmm-green/10 border-cmm-green/30'
+      : 'text-yellow-300 bg-yellow-500/10 border-yellow-500/30';
+
   return (
     <header className="bg-gray-900 border-b border-gray-800 px-6 py-4">
       <div className="flex items-center justify-between">
         {/* Title */}
         <div>
           <h2 className="text-2xl font-bold text-white">لوحة التحكم الرئيسية</h2>
-          <p className="text-sm text-gray-400 mt-1">مراقبة وإدارة نظام CryptoMind Matrix</p>
+          <p className="text-sm text-gray-400 mt-1">
+            مراقبة وإدارة نظام CryptoMind Matrix
+          </p>
         </div>
 
         {/* Actions */}
         <div className="flex items-center gap-4">
+          {/* API status pill */}
+          <span
+            className={`px-3 py-1 rounded-full border text-xs font-medium ${statusColor}`}
+            title="حالة الاتصال بـ Flask API"
+          >
+            {statusLabel}
+          </span>
+
           {/* Refresh Button */}
           <button
             onClick={onRefresh}

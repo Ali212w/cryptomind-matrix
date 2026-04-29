@@ -10,7 +10,7 @@ import asyncio
 from datetime import datetime
 
 # إضافة مسار النظام
-sys.path.append('/workspace/code/cmm_system')
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'code', 'cmm_system'))
 
 def print_header():
     """طباعة رأس النظام"""

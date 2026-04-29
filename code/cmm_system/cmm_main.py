@@ -148,7 +148,7 @@ class CMMSystem:
             
             # Phase 5: Response & Verification
             # التحليل الرياضي: R̂M = CMM_AdaptiveResponse(detected_threat, system_state)
-            logger.info("Phase 5: Final Response & Verification")
+            self.logger.info("Phase 5: Final Response & Verification")
             
             # التحقق من سلامة البيانات
             integrity_check = self.protection_core.verify_integrity(encrypted_data)

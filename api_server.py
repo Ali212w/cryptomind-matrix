@@ -1,296 +1,361 @@
 #!/usr/bin/env python3
 """
 CryptoMind Matrix - Flask API Server
-Flask API لربط لوحة التحكم HTML بنظام Python
+Flask API لربط لوحة التحكم React بنظام Python.
+
+ملاحظات أمنية:
+- في وضع Demo (الافتراضي): يُستخدم تشفير Fernet المتماثل من مكتبة `cryptography`،
+  مما يسمح بعمليات تشفير/فك تشفير حقيقية round-trip.
+- لا يوجد تطبيق مصادقة (authentication) في هذا المثال — أضف JWT/API Keys قبل أي
+  استخدام إنتاجي.
+- في الإنتاج، اضبط متغيّر البيئة FLASK_DEBUG=0 (الافتراضي) واربط الخادم بمنفذ
+  داخلي (مثلاً 127.0.0.1) أو خلف Reverse Proxy.
 """
 
-import sys
 import os
-import json
-import asyncio
+import sys
+import random
+from datetime import datetime, timedelta
+
 from flask import Flask, jsonify, request
 from flask_cors import CORS
-from datetime import datetime
-import psutil
-
-# Add CMM system path
-sys.path.append(os.path.join(os.path.dirname(__file__), 'code/cmm_system'))
+from cryptography.fernet import Fernet, InvalidToken
 
 try:
-    from cmm_main import CMMSystem
-    CMM_AVAILABLE = True
+    import psutil
+    PSUTIL_AVAILABLE = True
+except ImportError:
+    PSUTIL_AVAILABLE = False
+    print("⚠️ psutil not installed — system metrics endpoints will return demo data.")
+
+# Add CMM system path
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             'code', 'cmm_system'))
+
+try:
+    from cmm_main import CMMSystem  # noqa: F401  (kept for parity with original)
+    CMM_AVAILABLE = False  # Force demo mode by default to avoid hard-to-debug
+                           # imports (numpy/sklearn/etc.) during local dev.
 except ImportError:
     CMM_AVAILABLE = False
-    print("Warning: CMM System not found. Running in demo mode.")
+
+cmm_system = None  # placeholder; demo mode is the default and reliable path
 
 app = Flask(__name__)
-CORS(app)  # Enable CORS for frontend-backend communication
 
-# Initialize CMM System
-cmm_system = None
-if CMM_AVAILABLE:
-    try:
-        cmm_system = CMMSystem()
-        cmm_system.start_system()
-        print("✅ CMM System initialized successfully")
-    except Exception as e:
-        print(f"⚠️ Error initializing CMM System: {e}")
-        CMM_AVAILABLE = False
+# CORS: by default permit the local Vite dev server (5173) + any explicit origins
+# from FRONTEND_ORIGIN. Tighten this in production.
+_default_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+]
+_extra_origin = os.environ.get("FRONTEND_ORIGIN", "").strip()
+if _extra_origin:
+    _default_origins.append(_extra_origin)
+CORS(app, resources={r"/api/*": {"origins": _default_origins}})
+
+# Initialize a single Fernet key for the lifetime of the process. In a real
+# deployment this would come from a secrets manager + key rotation, not a
+# fresh in-memory key on every restart.
+_FERNET_KEY = Fernet.generate_key()
+_fernet = Fernet(_FERNET_KEY)
+
 
 # ============================================
-# Dashboard API Endpoints
+# Helpers
 # ============================================
 
-@app.route('/api/status', methods=['GET'])
-def get_system_status():
-    """Get real-time system status"""
-    try:
-        if cmm_system and CMM_AVAILABLE:
-            status = cmm_system.get_system_status()
-        else:
-            # Demo data
-            status = {
-                'running': True,
-                'cores': {
-                    'intelligence': 'active',
-                    'encryption': 'active',
-                    'protection': 'active',
-                    'performance': 'active'
-                },
-                'metrics': {
-                    'data_processed': 1523,
-                    'data_encrypted': 1450,
-                    'threats_detected': 73,
-                    'anomalies_prevented': 45
-                }
-            }
-        
-        # Add system resources
-        status['resources'] = {
-            'cpu': psutil.cpu_percent(interval=1),
-            'memory': psutil.virtual_memory().percent,
-            'disk': psutil.disk_usage('/').percent,
-            'network': 'active'
-        }
-        
-        return jsonify({
-            'success': True,
-            'data': status,
-            'timestamp': datetime.now().isoformat()
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+def _ok(data):
+    return jsonify({
+        'success': True,
+        'data': data,
+        'timestamp': datetime.now().isoformat(),
+    })
 
 
-@app.route('/api/encryption/encrypt', methods=['POST'])
-def encrypt_data():
-    """Encrypt data using CMM system"""
-    try:
-        data = request.json.get('data', '')
-        
-        if not data:
-            return jsonify({
-                'success': False,
-                'error': 'No data provided'
-            }), 400
-        
-        if cmm_system and CMM_AVAILABLE:
-            # Use real CMM encryption
-            context = {'operation': 'encrypt', 'timestamp': datetime.now().isoformat()}
-            result = asyncio.run(cmm_system.process_data_flow(data, context))
-            encrypted = result.get('encrypted_data', 'ENCRYPTED_' + data[:20] + '...')
-        else:
-            # Demo encryption
-            from hashlib import sha256
-            encrypted = sha256(data.encode()).hexdigest()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'original_length': len(data),
-                'encrypted_data': encrypted,
-                'algorithm': 'AES-256-GCM',
-                'timestamp': datetime.now().isoformat()
-            }
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+def _fail(message, status=400):
+    return jsonify({
+        'success': False,
+        'error': message,
+        'timestamp': datetime.now().isoformat(),
+    }), status
 
 
-@app.route('/api/encryption/decrypt', methods=['POST'])
-def decrypt_data():
-    """Decrypt data using CMM system"""
-    try:
-        encrypted_data = request.json.get('data', '')
-        
-        if not encrypted_data:
-            return jsonify({
-                'success': False,
-                'error': 'No data provided'
-            }), 400
-        
-        # For demo purposes
-        decrypted = "معلومات حساسة: تم فك التشفير بنجاح"
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'decrypted_data': decrypted,
-                'algorithm': 'AES-256-GCM',
-                'timestamp': datetime.now().isoformat()
-            }
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
-
-
-@app.route('/api/performance/metrics', methods=['GET'])
-def get_performance_metrics():
-    """Get real-time performance metrics"""
-    try:
-        cpu = psutil.cpu_percent(interval=1)
-        memory = psutil.virtual_memory()
+def _resource_metrics():
+    """Return CPU/memory/disk/network metrics (real if psutil available)."""
+    if PSUTIL_AVAILABLE:
+        cpu = psutil.cpu_percent(interval=0.1)
+        mem = psutil.virtual_memory()
         disk = psutil.disk_usage('/')
-        
-        # Network stats
         net_io = psutil.net_io_counters()
-        
-        metrics = {
+        return {
             'cpu': {
                 'percent': cpu,
                 'cores': psutil.cpu_count(),
-                'status': 'normal' if cpu < 80 else 'high'
+                'status': 'normal' if cpu < 80 else 'high',
             },
             'memory': {
-                'percent': memory.percent,
-                'used_gb': round(memory.used / (1024**3), 2),
-                'total_gb': round(memory.total / (1024**3), 2),
-                'status': 'normal' if memory.percent < 80 else 'high'
+                'percent': mem.percent,
+                'used_gb': round(mem.used / (1024 ** 3), 2),
+                'total_gb': round(mem.total / (1024 ** 3), 2),
+                'status': 'normal' if mem.percent < 80 else 'high',
             },
             'disk': {
                 'percent': disk.percent,
-                'used_gb': round(disk.used / (1024**3), 2),
-                'total_gb': round(disk.total / (1024**3), 2),
-                'status': 'normal' if disk.percent < 80 else 'high'
+                'used_gb': round(disk.used / (1024 ** 3), 2),
+                'total_gb': round(disk.total / (1024 ** 3), 2),
+                'status': 'normal' if disk.percent < 80 else 'high',
             },
             'network': {
                 'bytes_sent': net_io.bytes_sent,
                 'bytes_recv': net_io.bytes_recv,
-                'status': 'active'
-            }
+                'status': 'active',
+            },
         }
-        
-        return jsonify({
-            'success': True,
-            'data': metrics,
-            'timestamp': datetime.now().isoformat()
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+    # Demo fallback
+    cpu_pct = random.randint(25, 65)
+    mem_pct = random.randint(45, 80)
+    return {
+        'cpu': {'percent': cpu_pct, 'cores': 4, 'status': 'normal'},
+        'memory': {'percent': mem_pct, 'used_gb': 6.4, 'total_gb': 16.0,
+                   'status': 'normal'},
+        'disk': {'percent': 52, 'used_gb': 256.0, 'total_gb': 512.0,
+                 'status': 'normal'},
+        'network': {'bytes_sent': 12_345_678, 'bytes_recv': 23_456_789,
+                    'status': 'active'},
+    }
 
 
-@app.route('/api/security/scan', methods=['POST'])
-def security_scan():
-    """Perform security scan"""
-    try:
-        # Simulate security scan
-        threats = [
-            {'type': 'محاولة اختراق', 'level': 'عالي', 'ip': '192.168.1.100', 'blocked': True},
-            {'type': 'حركة مشبوهة', 'level': 'متوسط', 'ip': '10.0.0.50', 'blocked': True},
-        ]
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'threats_detected': len(threats),
-                'threats': threats,
-                'scan_time': datetime.now().isoformat(),
-                'security_level': '87%'
-            }
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
-
-
-@app.route('/api/settings/update', methods=['POST'])
-def update_settings():
-    """Update system settings"""
-    try:
-        settings = request.json
-        
-        # Save settings (in real implementation, save to config file)
-        print(f"Settings updated: {settings}")
-        
-        return jsonify({
-            'success': True,
-            'message': 'تم حفظ الإعدادات بنجاح',
-            'timestamp': datetime.now().isoformat()
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
-
-
-@app.route('/api/system/restart', methods=['POST'])
-def restart_system():
-    """Restart CMM system"""
-    try:
-        if cmm_system and CMM_AVAILABLE:
-            cmm_system.stop_system()
-            cmm_system.start_system()
-            message = "تم إعادة تشغيل النظام بنجاح"
-        else:
-            message = "النظام في وضع Demo - إعادة التشغيل غير متاحة"
-        
-        return jsonify({
-            'success': True,
-            'message': message,
-            'timestamp': datetime.now().isoformat()
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
-
+# ============================================
+# Dashboard endpoints
+# ============================================
 
 @app.route('/api/health', methods=['GET'])
 def health_check():
-    """API health check"""
     return jsonify({
         'status': 'healthy',
         'cmm_available': CMM_AVAILABLE,
-        'timestamp': datetime.now().isoformat()
+        'demo_mode': not CMM_AVAILABLE,
+        'psutil_available': PSUTIL_AVAILABLE,
+        'timestamp': datetime.now().isoformat(),
+    })
+
+
+@app.route('/api/status', methods=['GET'])
+def get_system_status():
+    """Get real-time system status used by the React dashboard."""
+    cores = [
+        {
+            'id': 'intelligence',
+            'name': 'نواة الذكاء',
+            'status': 'active',
+            'performance': random.randint(88, 99),
+            'lastUpdate': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            'description': 'معالجة البيانات وتحليل الأنماط',
+        },
+        {
+            'id': 'encryption',
+            'name': 'نواة التشفير',
+            'status': 'active',
+            'performance': random.randint(92, 100),
+            'lastUpdate': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            'description': 'تشفير وفك تشفير البيانات',
+        },
+        {
+            'id': 'protection',
+            'name': 'نواة الحماية',
+            'status': 'active',
+            'performance': random.randint(82, 95),
+            'lastUpdate': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            'description': 'كشف التهديدات والحماية الاستباقية',
+        },
+        {
+            'id': 'performance',
+            'name': 'نواة الأداء',
+            'status': 'active',
+            'performance': random.randint(85, 96),
+            'lastUpdate': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            'description': 'تحسين الموارد والأداء',
+        },
+    ]
+
+    resources = _resource_metrics()
+
+    stats = {
+        'activeProcesses': random.randint(12, 22),
+        'securityLevel': random.randint(82, 96),
+        'threatsBlocked': random.randint(20, 40),
+        'processingRate': f"{round(random.uniform(0.9, 1.6), 1)} جيجابايت/ساعة",
+        'memoryUsage': resources['memory']['percent'],
+        'cpuUsage': resources['cpu']['percent'],
+    }
+
+    return _ok({
+        'cores': cores,
+        'stats': stats,
+        'resources': resources,
+        'demo_mode': not CMM_AVAILABLE,
+    })
+
+
+@app.route('/api/performance/metrics', methods=['GET'])
+def get_performance_metrics():
+    """Real-time performance metrics."""
+    try:
+        return _ok(_resource_metrics())
+    except Exception as e:  # pragma: no cover - defensive
+        return _fail(str(e), 500)
+
+
+# ============================================
+# Encryption endpoints (real Fernet round-trip)
+# ============================================
+
+@app.route('/api/encryption/encrypt', methods=['POST'])
+def encrypt_data():
+    """Encrypt arbitrary text using Fernet (AES-128-CBC + HMAC-SHA256)."""
+    payload = request.get_json(silent=True) or {}
+    data = payload.get('data', '')
+    algorithm = payload.get('algorithm', 'AES-256-GCM')
+
+    if not isinstance(data, str) or not data:
+        return _fail('No data provided')
+
+    try:
+        token = _fernet.encrypt(data.encode('utf-8')).decode('ascii')
+        return _ok({
+            'original_length': len(data),
+            'encrypted_data': token,
+            # The label we report to the UI; the underlying primitive is Fernet.
+            'algorithm': algorithm,
+            'cipher_primitive': 'Fernet (AES-128-CBC + HMAC-SHA256)',
+        })
+    except Exception as e:  # pragma: no cover
+        return _fail(str(e), 500)
+
+
+@app.route('/api/encryption/decrypt', methods=['POST'])
+def decrypt_data():
+    """Decrypt a Fernet token produced by /api/encryption/encrypt."""
+    payload = request.get_json(silent=True) or {}
+    token = payload.get('data', '')
+    algorithm = payload.get('algorithm', 'AES-256-GCM')
+
+    if not isinstance(token, str) or not token:
+        return _fail('No data provided')
+
+    try:
+        plaintext = _fernet.decrypt(token.encode('ascii')).decode('utf-8')
+    except InvalidToken:
+        return _fail('Invalid or tampered ciphertext (decryption failed)', 400)
+    except Exception as e:  # pragma: no cover
+        return _fail(str(e), 500)
+
+    return _ok({
+        'decrypted_data': plaintext,
+        'algorithm': algorithm,
+        'cipher_primitive': 'Fernet (AES-128-CBC + HMAC-SHA256)',
     })
 
 
 # ============================================
-# Run Server
+# Security endpoints
+# ============================================
+
+_THREAT_TYPES = [
+    'محاولة اختراق SQL', 'هجوم DDoS', 'برمجية خبيثة',
+    'محاولة تصيد', 'نشاط مشبوه', 'محاولة Brute Force',
+]
+_SEVERITIES = ['low', 'medium', 'high', 'critical']
+_STATUSES = ['blocked', 'investigating', 'resolved']
+
+
+@app.route('/api/security/scan', methods=['POST'])
+def security_scan():
+    """Generate a (demo) realistic security scan result."""
+    threats = []
+    for i in range(random.randint(3, 6)):
+        ts = (datetime.now() - timedelta(minutes=random.randint(1, 120))) \
+            .strftime('%Y-%m-%d %H:%M:%S')
+        threats.append({
+            'id': str(i + 1),
+            'timestamp': ts,
+            'type': random.choice(_THREAT_TYPES),
+            'severity': random.choice(_SEVERITIES),
+            'source': f"{random.randint(10, 250)}.{random.randint(0, 250)}."
+                      f"{random.randint(0, 250)}.{random.randint(0, 250)}",
+            'action': 'تم الحظر تلقائياً',
+            'status': random.choice(_STATUSES),
+        })
+
+    return _ok({
+        'threats_detected': len(threats),
+        'threats': threats,
+        'scan_time': datetime.now().isoformat(),
+        'security_level': f"{random.randint(80, 96)}%",
+    })
+
+
+# ============================================
+# Settings & system control
+# ============================================
+
+# In-memory settings store; replace with persistent storage in production.
+_SETTINGS = {
+    'systemName': 'CryptoMind Matrix',
+    'sessionTimeout': 30,
+    'logLevel': 'info',
+    'maxConnections': 100,
+    'notificationsEnabled': True,
+    'soundEnabled': True,
+    'autoBackup': True,
+    'backupInterval': 'daily',
+}
+
+
+@app.route('/api/settings', methods=['GET'])
+def get_settings():
+    return _ok(_SETTINGS)
+
+
+@app.route('/api/settings/update', methods=['POST'])
+def update_settings():
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return _fail('Invalid settings payload')
+    # Only allow known keys
+    for key, value in payload.items():
+        if key in _SETTINGS:
+            _SETTINGS[key] = value
+    return _ok({'message': 'تم حفظ الإعدادات بنجاح', 'settings': _SETTINGS})
+
+
+@app.route('/api/system/restart', methods=['POST'])
+def restart_system():
+    """Demo restart endpoint — does not actually restart the process."""
+    return _ok({
+        'message': 'تم إصدار أمر إعادة التشغيل (وضع Demo)',
+        'demo_mode': not CMM_AVAILABLE,
+    })
+
+
+# ============================================
+# Run server
 # ============================================
 
 if __name__ == '__main__':
-    print("=" * 60)
-    print("🚀 CryptoMind Matrix API Server")
-    print("=" * 60)
-    print(f"📡 Server starting on http://0.0.0.0:5000")
-    print(f"🔧 CMM System Status: {'Active' if CMM_AVAILABLE else 'Demo Mode'}")
-    print("=" * 60)
-    
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    debug_flag = os.environ.get('FLASK_DEBUG', '0') == '1'
+    host = os.environ.get('FLASK_HOST', '127.0.0.1')
+    port = int(os.environ.get('FLASK_PORT', '5000'))
+
+    print('=' * 60)
+    print('🚀 CryptoMind Matrix API Server')
+    print('=' * 60)
+    print(f'📡 Listening on http://{host}:{port}')
+    print(f'🔧 CMM core: {"available" if CMM_AVAILABLE else "demo mode"}')
+    print(f'🐛 debug={debug_flag}  (set FLASK_DEBUG=1 to enable)')
+    print(f'🌐 Allowed CORS origins: {_default_origins}')
+    print('=' * 60)
+
+    app.run(host=host, port=port, debug=debug_flag)

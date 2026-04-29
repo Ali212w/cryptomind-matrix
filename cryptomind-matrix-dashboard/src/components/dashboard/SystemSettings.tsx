@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Settings as SettingsIcon, Shield, Bell, Database, Download, Upload, Save, Power, RotateCcw } from 'lucide-react';
+import { api, ApiError } from '../../lib/api';
 
 export default function SystemSettings() {
   const [systemName, setSystemName] = useState('CryptoMind Matrix');
@@ -10,9 +11,56 @@ export default function SystemSettings() {
   const [logLevel, setLogLevel] = useState('info');
   const [sessionTimeout, setSessionTimeout] = useState(30);
   const [maxConnections, setMaxConnections] = useState(100);
+  const [busy, setBusy] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<
+    { type: 'success' | 'error'; text: string } | null
+  >(null);
 
-  const handleSaveSettings = () => {
-    alert('تم حفظ الإعدادات بنجاح');
+  // Load existing settings from the backend on mount.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const settings = await api.getSettings();
+        if (cancelled) return;
+        setSystemName(settings.systemName);
+        setNotificationsEnabled(settings.notificationsEnabled);
+        setSoundEnabled(settings.soundEnabled);
+        setAutoBackup(settings.autoBackup);
+        setBackupInterval(settings.backupInterval);
+        setLogLevel(settings.logLevel);
+        setSessionTimeout(settings.sessionTimeout);
+        setMaxConnections(settings.maxConnections);
+      } catch {
+        // Backend unavailable — keep defaults silently.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSaveSettings = async () => {
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      await api.updateSettings({
+        systemName,
+        notificationsEnabled,
+        soundEnabled,
+        autoBackup,
+        backupInterval,
+        logLevel,
+        sessionTimeout,
+        maxConnections,
+      });
+      setStatusMessage({ type: 'success', text: 'تم حفظ الإعدادات بنجاح' });
+    } catch (e) {
+      const msg = e instanceof ApiError ? e.message : 'خطأ غير متوقع';
+      setStatusMessage({ type: 'error', text: `فشل حفظ الإعدادات: ${msg}` });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleExportConfig = () => {
@@ -46,9 +94,23 @@ export default function SystemSettings() {
     }
   };
 
-  const handleSystemRestart = () => {
-    if (confirm('هل أنت متأكد من إعادة تشغيل النظام؟ قد يستغرق ذلك عدة دقائق.')) {
-      alert('جاري إعادة تشغيل النظام...\nسيتم إعادة التشغيل خلال 30 ثانية');
+  const handleSystemRestart = async () => {
+    if (!confirm('هل أنت متأكد من إعادة تشغيل النظام؟ قد يستغرق ذلك عدة دقائق.')) {
+      return;
+    }
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const result = await api.restartSystem();
+      setStatusMessage({ type: 'success', text: result.message });
+    } catch (e) {
+      const msg = e instanceof ApiError ? e.message : 'خطأ غير متوقع';
+      setStatusMessage({
+        type: 'error',
+        text: `فشل إعادة التشغيل: ${msg}`,
+      });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -264,15 +326,17 @@ export default function SystemSettings() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <button
             onClick={handleSaveSettings}
-            className="px-4 py-3 bg-cmm-blue hover:bg-cmm-blue-light text-white rounded-lg transition-all flex items-center justify-center gap-2"
+            disabled={busy}
+            className="px-4 py-3 bg-cmm-blue hover:bg-cmm-blue-light text-white rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save className="w-5 h-5" />
-            حفظ الإعدادات
+            {busy ? 'جاري...' : 'حفظ الإعدادات'}
           </button>
 
           <button
             onClick={handleSystemRestart}
-            className="px-4 py-3 bg-yellow-600 hover:bg-yellow-500 text-white rounded-lg transition-all flex items-center justify-center gap-2"
+            disabled={busy}
+            className="px-4 py-3 bg-yellow-600 hover:bg-yellow-500 text-white rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <RotateCcw className="w-5 h-5" />
             إعادة تشغيل النظام
@@ -294,6 +358,18 @@ export default function SystemSettings() {
           <Download className="w-5 h-5" />
           تصدير إعدادات النظام
         </button>
+
+        {statusMessage && (
+          <div
+            className={`mt-4 text-sm rounded-lg border px-3 py-2 ${
+              statusMessage.type === 'success'
+                ? 'text-cmm-green bg-cmm-green/10 border-cmm-green/30'
+                : 'text-red-400 bg-red-500/10 border-red-500/30'
+            }`}
+          >
+            {statusMessage.text}
+          </div>
+        )}
       </div>
     </div>
   );
