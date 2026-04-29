@@ -595,7 +595,9 @@ def storage_stats():
 # Settings & system control
 # ============================================
 
-# In-memory settings store; replace with persistent storage in production.
+# Defaults applied at boot; overridden by any rows already persisted in
+# CMMStorage.load_settings() below. Updates land in both this dict (hot read
+# path) and the SQLite `settings` table (so they survive a restart).
 _SETTINGS = {
     'systemName': 'CryptoMind Matrix',
     'sessionTimeout': 30,
@@ -606,6 +608,17 @@ _SETTINGS = {
     'autoBackup': True,
     'backupInterval': 'daily',
 }
+
+# Hydrate settings from SQLite on boot — only known keys are restored, so a
+# stale row from an older release can't inject an unknown key.
+if CMM_STORAGE is not None:
+    try:
+        _persisted = CMM_STORAGE.load_settings()
+        for _k, _v in _persisted.items():
+            if _k in _SETTINGS:
+                _SETTINGS[_k] = _v
+    except Exception as _se:  # pragma: no cover
+        print(f"⚠️ settings rehydrate failed: {_se}")
 
 
 @app.route('/api/settings', methods=['GET'])
@@ -618,11 +631,22 @@ def update_settings():
     payload = request.get_json(silent=True) or {}
     if not isinstance(payload, dict):
         return _fail('Invalid settings payload')
-    # Only allow known keys
+    # Only allow known keys; collect them so we persist exactly what we apply.
+    accepted: dict = {}
     for key, value in payload.items():
         if key in _SETTINGS:
             _SETTINGS[key] = value
-    return _ok({'message': 'تم حفظ الإعدادات بنجاح', 'settings': _SETTINGS})
+            accepted[key] = value
+    if accepted and CMM_STORAGE is not None:
+        try:
+            CMM_STORAGE.save_settings(accepted)
+        except Exception as e:  # pragma: no cover
+            print(f"⚠️ settings persist failed: {e}")
+    return _ok({
+        'message': 'تم حفظ الإعدادات بنجاح',
+        'settings': _SETTINGS,
+        'persisted': CMM_STORAGE is not None,
+    })
 
 
 @app.route('/api/system/restart', methods=['POST'])

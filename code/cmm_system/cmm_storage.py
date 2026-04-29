@@ -66,6 +66,14 @@ CREATE TABLE IF NOT EXISTS anomaly_events (
 CREATE INDEX IF NOT EXISTS idx_anomaly_events_ts ON anomaly_events(timestamp DESC);
 """
 
+_SETTINGS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+"""
+
 
 class CMMStorage:
     """Thread-safe SQLite wrapper for cross-restart persistence of core state."""
@@ -94,6 +102,7 @@ class CMMStorage:
                 conn.execute("PRAGMA synchronous=NORMAL;")
                 conn.executescript(_PATTERNS_SCHEMA)
                 conn.executescript(_ANOMALIES_SCHEMA)
+                conn.executescript(_SETTINGS_SCHEMA)
             logger.info("CMMStorage initialised at %s", self.db_path)
         except Exception as e:  # pragma: no cover - defensive
             logger.warning("CMMStorage schema init failed: %s", e)
@@ -228,6 +237,65 @@ class CMMStorage:
 
     # ---------------- maintenance ----------------
 
+    # ---------------- settings ----------------
+
+    def load_settings(self) -> dict[str, Any]:
+        """Return all persisted settings as a {key: value} dict.
+
+        Values are stored as JSON-encoded strings so we can round-trip
+        non-string types (booleans, numbers) without ambiguity.
+        """
+        try:
+            with self._lock, self._connect() as conn:
+                rows = conn.execute(
+                    "SELECT key, value FROM settings"
+                ).fetchall()
+        except Exception as e:  # pragma: no cover
+            logger.warning("load_settings failed: %s", e)
+            return {}
+        out: dict[str, Any] = {}
+        for r in rows:
+            try:
+                out[r["key"]] = json.loads(r["value"])
+            except Exception:
+                # Fall back to raw string if the row was somehow not JSON.
+                out[r["key"]] = r["value"]
+        return out
+
+    def save_settings(self, updates: dict[str, Any]) -> None:
+        """Upsert each (key, value) pair from *updates*."""
+        if not updates:
+            return
+        now = datetime.now().isoformat()
+        try:
+            with self._lock, self._connect() as conn:
+                for key, value in updates.items():
+                    if not isinstance(key, str) or not key:
+                        continue
+                    conn.execute(
+                        "INSERT INTO settings (key, value, updated_at) "
+                        "VALUES (?, ?, ?) "
+                        "ON CONFLICT(key) DO UPDATE SET "
+                        "value = excluded.value, "
+                        "updated_at = excluded.updated_at",
+                        (key, json.dumps(value, ensure_ascii=False), now),
+                    )
+        except Exception as e:  # pragma: no cover
+            logger.warning("save_settings failed: %s", e)
+
+    def count_settings(self) -> int:
+        try:
+            with self._lock, self._connect() as conn:
+                row = conn.execute(
+                    "SELECT COUNT(*) AS c FROM settings"
+                ).fetchone()
+            return int(row["c"]) if row else 0
+        except Exception as e:  # pragma: no cover
+            logger.warning("count_settings failed: %s", e)
+            return 0
+
+    # ---------------- maintenance ----------------
+
     def stats(self) -> dict[str, Any]:
         """Compact summary for /api/storage/stats and /api/status."""
         return {
@@ -238,6 +306,7 @@ class CMMStorage:
             ),
             "patterns_total": self.count_patterns(),
             "anomalies_total": self.count_anomalies(),
+            "settings_total": self.count_settings(),
         }
 
 
