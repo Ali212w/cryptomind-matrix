@@ -44,6 +44,14 @@ sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 CMM_CORES = {}
 CMM_CORE_ERRORS = {}
 
+# SQLite-backed storage for cross-restart persistence (best-effort).
+try:
+    from cmm_storage import get_default_storage
+    CMM_STORAGE = get_default_storage()
+except Exception as _se:  # pragma: no cover
+    CMM_STORAGE = None
+    print(f"⚠️ cmm_storage unavailable — persistence disabled ({_se})")
+
 
 def _try_init_core(name: str, module_path: str, class_name: str, settings_name: str):
     try:
@@ -314,6 +322,12 @@ def get_system_status():
         'cpuUsage': resources['cpu']['percent'],
     }
 
+    storage_summary = (
+        CMM_STORAGE.stats() if CMM_STORAGE is not None else {'enabled': False}
+    )
+    if CMM_STORAGE is not None:
+        storage_summary['enabled'] = True
+
     return _ok({
         'cores': cores,
         'stats': stats,
@@ -321,6 +335,7 @@ def get_system_status():
         'demo_mode': not CMM_AVAILABLE,
         'available_cores': sorted(CMM_CORES.keys()),
         'core_errors': CMM_CORE_ERRORS,
+        'storage': storage_summary,
     })
 
 
@@ -528,6 +543,52 @@ def protection_status():
     except Exception as e:  # pragma: no cover
         return _fail(str(e), 500)
     return _ok(status)
+
+
+@app.route('/api/protection/anomalies', methods=['GET'])
+def protection_anomalies():
+    """Return persisted anomaly events (newest first)."""
+    if CMM_STORAGE is None:
+        return _fail("Persistence unavailable", 503)
+    try:
+        limit = max(1, min(int(request.args.get('limit', 20)), 500))
+    except (TypeError, ValueError):
+        limit = 20
+    events = CMM_STORAGE.list_anomalies(limit=limit)
+    return _ok({
+        'total': CMM_STORAGE.count_anomalies(),
+        'limit': limit,
+        'events': events,
+        'returned_count': len(events),
+    })
+
+
+@app.route('/api/intelligence/patterns', methods=['GET'])
+def intelligence_patterns():
+    """Return persisted pattern signatures (most recently seen first)."""
+    if CMM_STORAGE is None:
+        return _fail("Persistence unavailable", 503)
+    try:
+        limit = max(1, min(int(request.args.get('limit', 50)), 1000))
+    except (TypeError, ValueError):
+        limit = 50
+    rows = CMM_STORAGE.list_patterns(limit=limit)
+    return _ok({
+        'total': CMM_STORAGE.count_patterns(),
+        'limit': limit,
+        'patterns': rows,
+        'returned_count': len(rows),
+    })
+
+
+@app.route('/api/storage/stats', methods=['GET'])
+def storage_stats():
+    """Compact summary of the SQLite storage backing the cores."""
+    if CMM_STORAGE is None:
+        return _ok({'enabled': False})
+    stats = CMM_STORAGE.stats()
+    stats['enabled'] = True
+    return _ok(stats)
 
 
 # ============================================

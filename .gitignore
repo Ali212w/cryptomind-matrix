@@ -53,3 +53,9 @@ node_modules/.vite-temp/
 # backend works out of the box without retraining.
 data/nsl_kdd/*.txt
 data/nsl_kdd/*.csv
+
+# SQLite storage written at runtime (cores' patterns + anomaly events).
+cmm.db
+cmm.db-journal
+cmm.db-wal
+cmm.db-shm
