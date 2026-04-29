@@ -32,14 +32,40 @@ except ImportError:
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                              'code', 'cmm_system'))
 
-try:
-    from cmm_main import CMMSystem  # noqa: F401  (kept for parity with original)
-    CMM_AVAILABLE = False  # Force demo mode by default to avoid hard-to-debug
-                           # imports (numpy/sklearn/etc.) during local dev.
-except ImportError:
-    CMM_AVAILABLE = False
+# Try to instantiate each CMM core independently. Heavy deps (numpy / sklearn /
+# pandas) are only required if you want real cores; the API stays fully
+# functional in demo mode otherwise. We import per-core so a failure in one
+# (e.g. sklearn missing for IntelligenceCore) doesn't disable the rest.
 
-cmm_system = None  # placeholder; demo mode is the default and reliable path
+CMM_CORES = {}
+CMM_CORE_ERRORS = {}
+
+
+def _try_init_core(name: str, module_path: str, class_name: str, settings_name: str):
+    try:
+        from importlib import import_module
+        mod = import_module(module_path)
+        config_mod = import_module('config')
+        cls = getattr(mod, class_name)
+        settings = getattr(config_mod, settings_name)
+        instance = cls(settings)
+        if hasattr(instance, 'initialize'):
+            try:
+                instance.initialize()
+            except Exception:  # pragma: no cover — initialize is non-essential
+                pass
+        CMM_CORES[name] = instance
+    except Exception as e:
+        CMM_CORE_ERRORS[name] = f'{type(e).__name__}: {e}'
+
+
+_try_init_core('encryption',   'core.encryption.encryption_core',     'EncryptionCore',   'ENCRYPTION_SETTINGS')
+_try_init_core('intelligence', 'core.intelligence.intelligence_core', 'IntelligenceCore', 'INTELLIGENCE_SETTINGS')
+_try_init_core('protection',   'core.protection.protection_core',     'ProtectionCore',   'PROTECTION_SETTINGS')
+_try_init_core('performance',  'core.performance.performance_core',   'PerformanceCore',  'PERFORMANCE_SETTINGS')
+
+CMM_AVAILABLE = bool(CMM_CORES)
+cmm_system = None  # full CMMSystem orchestrator is not needed for current endpoints
 
 app = Flask(__name__)
 
@@ -138,47 +164,99 @@ def health_check():
         'cmm_available': CMM_AVAILABLE,
         'demo_mode': not CMM_AVAILABLE,
         'psutil_available': PSUTIL_AVAILABLE,
+        'available_cores': sorted(CMM_CORES.keys()),
+        'core_errors': CMM_CORE_ERRORS,
         'timestamp': datetime.now().isoformat(),
     })
+
+
+_CORE_DESCRIPTIONS = {
+    'intelligence': ('نواة الذكاء',  'معالجة البيانات وتحليل الأنماط'),
+    'encryption':   ('نواة التشفير', 'تشفير وفك تشفير البيانات'),
+    'protection':   ('نواة الحماية', 'كشف التهديدات والحماية الاستباقية'),
+    'performance':  ('نواة الأداء',  'تحسين الموارد والأداء'),
+}
+
+
+def _core_card(core_id: str) -> dict:
+    """Build a dashboard card for `core_id`. Uses real `get_status()` when
+    the core is loaded; falls back to demo data otherwise."""
+    name, description = _CORE_DESCRIPTIONS[core_id]
+    instance = CMM_CORES.get(core_id)
+    if instance is None:
+        return {
+            'id': core_id,
+            'name': name,
+            'status': 'demo',
+            'performance': random.randint(82, 99),
+            'lastUpdate': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            'description': description,
+            'demo': True,
+        }
+
+    try:
+        status = instance.get_status() if hasattr(instance, 'get_status') else {}
+    except Exception:  # pragma: no cover — defensive
+        status = {}
+
+    perf = _derive_core_performance(core_id, status)
+    return {
+        'id': core_id,
+        'name': name,
+        'status': 'active' if status.get('initialized') else 'inactive',
+        'performance': perf,
+        'lastUpdate': status.get('last_updated') or
+                      datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        'description': description,
+        'demo': False,
+        # Compact snapshot of the core's real metrics for advanced UIs.
+        'metrics': _summarize_core_status(status),
+    }
+
+
+def _derive_core_performance(core_id: str, status: dict) -> int:
+    """Map a core's heterogeneous `get_status()` payload to a single 0-100
+    performance number for the dashboard card."""
+    metrics = status.get('metrics') or {}
+    if core_id == 'encryption':
+        # Encryption has no live perf gauge yet — anchor on cache hit rate.
+        total = metrics.get('total_encryptions') or 0
+        cache_hits = metrics.get('cache_hits') or 0
+        if total:
+            return max(75, min(100, 80 + int(20 * cache_hits / total)))
+        return 95
+    if core_id == 'performance':
+        cache = status.get('cache_metrics') or {}
+        hit_rate = cache.get('hit_rate') or 0
+        return max(75, min(100, 80 + int(20 * hit_rate)))
+    if core_id == 'protection':
+        threat = status.get('current_threat_level') or 'low'
+        return {'low': 95, 'medium': 80, 'high': 65, 'critical': 50}.get(threat, 90)
+    if core_id == 'intelligence':
+        return 95 if status.get('initialized') else 80
+    return 90
+
+
+def _summarize_core_status(status: dict) -> dict:
+    """Pick a small, JSON-friendly subset of a core's status."""
+    keep = ('initialized', 'monitoring_active', 'patterns_stored',
+            'active_keys', 'cache_size', 'current_threat_level',
+            'security_events_count', 'anomaly_events_count', 'baseline_established',
+            'server_count', 'cache_size_mb', 'iteration_count')
+    out = {}
+    for k in keep:
+        if k in status:
+            v = status[k]
+            if isinstance(v, (str, int, float, bool)) or v is None:
+                out[k] = v
+    return out
 
 
 @app.route('/api/status', methods=['GET'])
 def get_system_status():
     """Get real-time system status used by the React dashboard."""
-    cores = [
-        {
-            'id': 'intelligence',
-            'name': 'نواة الذكاء',
-            'status': 'active',
-            'performance': random.randint(88, 99),
-            'lastUpdate': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            'description': 'معالجة البيانات وتحليل الأنماط',
-        },
-        {
-            'id': 'encryption',
-            'name': 'نواة التشفير',
-            'status': 'active',
-            'performance': random.randint(92, 100),
-            'lastUpdate': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            'description': 'تشفير وفك تشفير البيانات',
-        },
-        {
-            'id': 'protection',
-            'name': 'نواة الحماية',
-            'status': 'active',
-            'performance': random.randint(82, 95),
-            'lastUpdate': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            'description': 'كشف التهديدات والحماية الاستباقية',
-        },
-        {
-            'id': 'performance',
-            'name': 'نواة الأداء',
-            'status': 'active',
-            'performance': random.randint(85, 96),
-            'lastUpdate': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            'description': 'تحسين الموارد والأداء',
-        },
-    ]
+    cores = [_core_card(cid) for cid in
+             ('intelligence', 'encryption', 'protection', 'performance')]
 
     resources = _resource_metrics()
 
@@ -196,7 +274,23 @@ def get_system_status():
         'stats': stats,
         'resources': resources,
         'demo_mode': not CMM_AVAILABLE,
+        'available_cores': sorted(CMM_CORES.keys()),
+        'core_errors': CMM_CORE_ERRORS,
     })
+
+
+@app.route('/api/cores/<core_id>/status', methods=['GET'])
+def get_core_status(core_id):
+    """Return the full, raw `get_status()` payload for a single core."""
+    instance = CMM_CORES.get(core_id)
+    if instance is None:
+        return _fail(f"Core '{core_id}' is not available "
+                     f"(reason: {CMM_CORE_ERRORS.get(core_id, 'unknown')})", 404)
+    try:
+        status = instance.get_status() if hasattr(instance, 'get_status') else {}
+    except Exception as e:  # pragma: no cover
+        return _fail(str(e), 500)
+    return _ok(status)
 
 
 @app.route('/api/performance/metrics', methods=['GET'])
@@ -353,7 +447,13 @@ if __name__ == '__main__':
     print('🚀 CryptoMind Matrix API Server')
     print('=' * 60)
     print(f'📡 Listening on http://{host}:{port}')
-    print(f'🔧 CMM core: {"available" if CMM_AVAILABLE else "demo mode"}')
+    if CMM_CORES:
+        print(f'🔧 CMM cores loaded: {", ".join(sorted(CMM_CORES.keys()))}')
+    else:
+        print('🔧 CMM cores: none loaded (demo mode for /api/status)')
+    if CMM_CORE_ERRORS:
+        for _name, _err in CMM_CORE_ERRORS.items():
+            print(f'   ! {_name}: {_err}')
     print(f'🐛 debug={debug_flag}  (set FLASK_DEBUG=1 to enable)')
     print(f'🌐 Allowed CORS origins: {_default_origins}')
     print('=' * 60)

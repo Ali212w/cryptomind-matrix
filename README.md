@@ -58,8 +58,11 @@ python3 -m venv .venv && source .venv/bin/activate
 # تثبيت الحد الأدنى من المتطلبات للـ API
 pip install flask flask-cors cryptography psutil
 
-# لتشغيل النواة الكاملة (يضم numpy/sklearn/...):
+# لتشغيل النواة الكاملة (يضم numpy/sklearn/pandas/...):
 # pip install -r code/cmm_system/requirements.txt
+# عند توفّر هذه الحزم يحمّل api_server.py النوى الفعلية ويعرض حالتها
+# الحقيقية في /api/status (بدل demo data). إن غابت الحزم يستمر في
+# العمل في وضع demo.
 
 # تشغيل الخادم
 python api_server.py
@@ -117,6 +120,7 @@ curl -s -X POST http://127.0.0.1:5000/api/encryption/decrypt \
 |--------|------|---------|
 | GET    | `/api/health`              | فحص حياة الخادم |
 | GET    | `/api/status`              | حالة النوى + الإحصائيات + الموارد |
+| GET    | `/api/cores/<id>/status`   | الحالة الكاملة لنواة محددة (`encryption`/`intelligence`/`protection`/`performance`) |
 | GET    | `/api/performance/metrics` | CPU / RAM / Disk / Network |
 | POST   | `/api/encryption/encrypt`  | تشفير نص (Fernet) |
 | POST   | `/api/encryption/decrypt`  | فك تشفير نص (Fernet) |
