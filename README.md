@@ -30,8 +30,14 @@ cryptomind-matrix/
 │   ├── .env.example
 │   └── package.json
 ├── cmm_download_website/      # موقع تحميل ثابت
+│   └── sync_public.sh         # ينسخ code/cmm_system/ + docs/ إلى public/ قبل النشر
+├── docs/                      # دلائل ومراجع عربية/إنجليزية
 └── run_system_example.py      # مثال CLI لتشغيل النواة محلياً
 ```
+
+> ملاحظة: `cmm_download_website/public/` لا يُلتزم في git — هو ناتج تشغيل
+> `cmm_download_website/sync_public.sh` الذي يأخذ نسخة من `code/cmm_system/`
+> (المصدر الوحيد للحقيقة). شغّل السكربت قبل أي نشر.
 
 ---
 
