@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Sidebar from './components/dashboard/Sidebar';
 import Header from './components/dashboard/Header';
 import CoreCard from './components/dashboard/CoreCard';
@@ -13,32 +13,67 @@ import {
   coreStatuses as initialCoreStatuses,
   systemStats as initialSystemStats,
   encryptionLogs,
-  securityThreats,
+  securityThreats as initialSecurityThreats,
   performanceMetrics,
   getUpdatedSystemStats,
   getUpdatedCoreStatuses,
 } from './data/mockData';
-import { CoreStatus, SystemStats } from './types';
+import { CoreStatus, SystemStats, SecurityThreat } from './types';
+import { api, ApiError } from './lib/api';
+
+const REFRESH_INTERVAL_MS = 5000;
 
 function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [coreStatuses, setCoreStatuses] = useState<CoreStatus[]>(initialCoreStatuses);
+  const [coreStatuses, setCoreStatuses] =
+    useState<CoreStatus[]>(initialCoreStatuses);
   const [systemStats, setSystemStats] = useState<SystemStats>(initialSystemStats);
+  const [threats, setThreats] = useState<SecurityThreat[]>(initialSecurityThreats);
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  // محاكاة التحديث المباشر للبيانات
-  useEffect(() => {
-    const interval = setInterval(() => {
+  const fetchStatus = useCallback(async () => {
+    try {
+      const status = await api.getStatus();
+      setCoreStatuses(status.cores);
+      setSystemStats(status.stats);
+      setApiOnline(true);
+      setErrorBanner(null);
+    } catch (e) {
+      // Fall back to local mock data so the UI keeps moving even when the
+      // backend is unreachable.
       setCoreStatuses(getUpdatedCoreStatuses());
       setSystemStats(getUpdatedSystemStats());
-    }, 5000); // تحديث كل 5 ثواني
-
-    return () => clearInterval(interval);
+      setApiOnline(false);
+      const msg =
+        e instanceof ApiError ? e.message : 'تعذّر الاتصال بالخادم';
+      setErrorBanner(`${msg} — يتم عرض بيانات تجريبية محلية`);
+    }
   }, []);
 
-  const handleRefresh = () => {
-    setCoreStatuses(getUpdatedCoreStatuses());
-    setSystemStats(getUpdatedSystemStats());
-  };
+  const fetchThreats = useCallback(async () => {
+    try {
+      const scan = await api.securityScan();
+      setThreats(scan.threats);
+    } catch {
+      // Keep existing threats (mock or last successful fetch).
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchStatus();
+    void fetchThreats();
+    const interval = setInterval(() => {
+      void fetchStatus();
+      void fetchThreats();
+    }, REFRESH_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [fetchStatus, fetchThreats]);
+
+  const handleRefresh = useCallback(() => {
+    void fetchStatus();
+    void fetchThreats();
+  }, [fetchStatus, fetchThreats]);
 
   return (
     <div className="min-h-screen bg-gray-950 flex dark">
@@ -48,7 +83,14 @@ function App() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Header */}
-        <Header onRefresh={handleRefresh} />
+        <Header onRefresh={handleRefresh} apiOnline={apiOnline} />
+
+        {/* Connectivity banner */}
+        {errorBanner && (
+          <div className="bg-yellow-500/10 border-b border-yellow-500/30 px-6 py-2 text-yellow-300 text-sm">
+            {errorBanner}
+          </div>
+        )}
 
         {/* Content Area */}
         <main className="flex-1 overflow-y-auto p-6">
@@ -59,7 +101,9 @@ function App() {
 
               {/* Core Status Cards */}
               <div>
-                <h3 className="text-xl font-bold text-white mb-4">حالة النوى الأساسية</h3>
+                <h3 className="text-xl font-bold text-white mb-4">
+                  حالة النوى الأساسية
+                </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                   {coreStatuses.map((core) => (
                     <CoreCard key={core.id} core={core} />
@@ -72,7 +116,7 @@ function App() {
 
               {/* Security & Encryption Logs */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <SecurityMonitor threats={securityThreats} />
+                <SecurityMonitor threats={threats} />
                 <EncryptionLogs logs={encryptionLogs} />
               </div>
             </div>
@@ -88,16 +132,18 @@ function App() {
           {activeTab === 'security' && (
             <div className="space-y-6">
               <div className="bg-gray-900 border border-gray-800 rounded-lg p-6">
-                <h3 className="text-2xl font-bold text-white mb-4">مراقبة الأمان المتقدمة</h3>
-                <p className="text-gray-400 mb-6">نظام متقدم لمراقبة التهديدات وكشف الأنماط المشبوهة</p>
+                <h3 className="text-2xl font-bold text-white mb-4">
+                  مراقبة الأمان المتقدمة
+                </h3>
+                <p className="text-gray-400 mb-6">
+                  نظام متقدم لمراقبة التهديدات وكشف الأنماط المشبوهة
+                </p>
               </div>
-              <SecurityMonitor threats={securityThreats} />
+              <SecurityMonitor threats={threats} />
             </div>
           )}
 
-          {activeTab === 'performance' && (
-            <PerformanceManagement />
-          )}
+          {activeTab === 'performance' && <PerformanceManagement />}
 
           {activeTab === 'analytics' && (
             <div className="bg-gray-900 border border-gray-800 rounded-lg p-6">
@@ -108,14 +154,16 @@ function App() {
 
           {activeTab === 'database' && (
             <div className="bg-gray-900 border border-gray-800 rounded-lg p-6">
-              <h3 className="text-2xl font-bold text-white mb-4">إدارة قاعدة البيانات</h3>
-              <p className="text-gray-400">قريباً: واجهة إدارة قاعدة البيانات</p>
+              <h3 className="text-2xl font-bold text-white mb-4">
+                إدارة قاعدة البيانات
+              </h3>
+              <p className="text-gray-400">
+                قريباً: واجهة إدارة قاعدة البيانات
+              </p>
             </div>
           )}
 
-          {activeTab === 'settings' && (
-            <SystemSettings />
-          )}
+          {activeTab === 'settings' && <SystemSettings />}
         </main>
       </div>
     </div>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Lock, Key, Plus, Trash2, Download, Upload, Shield, AlertCircle } from 'lucide-react';
 import { EncryptionKey } from '../../types';
 import { encryptionKeys } from '../../data/mockData';
+import { api, ApiError } from '../../lib/api';
 
 export default function EncryptionManagement() {
   const [selectedAlgorithm, setSelectedAlgorithm] = useState('AES-256-GCM');
@@ -9,6 +10,10 @@ export default function EncryptionManagement() {
   const [encryptionResult, setEncryptionResult] = useState('');
   const [keys, setKeys] = useState<EncryptionKey[]>(encryptionKeys);
   const [showNewKeyModal, setShowNewKeyModal] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<
+    { type: 'info' | 'error' | 'success'; text: string } | null
+  >(null);
 
   const algorithms = [
     'AES-256-GCM',
@@ -18,27 +23,48 @@ export default function EncryptionManagement() {
     'AES-256-CBC',
   ];
 
-  const handleEncrypt = () => {
+  const handleEncrypt = async () => {
     if (!dataToEncrypt.trim()) {
-      alert('يرجى إدخال البيانات للتشفير');
+      setStatusMessage({ type: 'error', text: 'يرجى إدخال البيانات للتشفير' });
       return;
     }
-    // محاكاة عملية التشفير
-    const encrypted = btoa(dataToEncrypt);
-    setEncryptionResult(encrypted);
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const result = await api.encrypt(dataToEncrypt, selectedAlgorithm);
+      setEncryptionResult(result.encrypted_data);
+      setStatusMessage({
+        type: 'success',
+        text: `تم التشفير عبر ${result.cipher_primitive}`,
+      });
+    } catch (e) {
+      const msg = e instanceof ApiError ? e.message : 'خطأ غير متوقع';
+      setStatusMessage({ type: 'error', text: `فشل التشفير: ${msg}` });
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleDecrypt = () => {
+  const handleDecrypt = async () => {
     if (!encryptionResult) {
-      alert('لا توجد بيانات مشفرة لفك تشفيرها');
+      setStatusMessage({
+        type: 'error',
+        text: 'لا توجد بيانات مشفرة لفك تشفيرها',
+      });
       return;
     }
+    setBusy(true);
+    setStatusMessage(null);
     try {
-      const decrypted = atob(encryptionResult);
-      setDataToEncrypt(decrypted);
+      const result = await api.decrypt(encryptionResult, selectedAlgorithm);
+      setDataToEncrypt(result.decrypted_data);
       setEncryptionResult('');
+      setStatusMessage({ type: 'success', text: 'تم فك التشفير بنجاح' });
     } catch (e) {
-      alert('خطأ في فك التشفير');
+      const msg = e instanceof ApiError ? e.message : 'خطأ غير متوقع';
+      setStatusMessage({ type: 'error', text: `فشل فك التشفير: ${msg}` });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -59,7 +85,7 @@ export default function EncryptionManagement() {
 
   const handleDeleteKey = (id: string) => {
     if (confirm('هل أنت متأكد من حذف هذا المفتاح؟')) {
-      setKeys(keys.filter(k => k.id !== id));
+      setKeys(keys.filter((k) => k.id !== id));
     }
   };
 
@@ -118,19 +144,35 @@ export default function EncryptionManagement() {
           <div className="flex gap-3">
             <button
               onClick={handleEncrypt}
-              className="flex-1 px-4 py-2 bg-cmm-blue hover:bg-cmm-blue-light text-white rounded-lg transition-all flex items-center justify-center gap-2"
+              disabled={busy}
+              className="flex-1 px-4 py-2 bg-cmm-blue hover:bg-cmm-blue-light text-white rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Lock className="w-4 h-4" />
-              تشفير
+              {busy ? 'جاري...' : 'تشفير'}
             </button>
             <button
               onClick={handleDecrypt}
-              className="flex-1 px-4 py-2 bg-cmm-cyan hover:bg-cmm-cyan-light text-white rounded-lg transition-all flex items-center justify-center gap-2"
+              disabled={busy}
+              className="flex-1 px-4 py-2 bg-cmm-cyan hover:bg-cmm-cyan-light text-white rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Key className="w-4 h-4" />
-              فك التشفير
+              {busy ? 'جاري...' : 'فك التشفير'}
             </button>
           </div>
+
+          {statusMessage && (
+            <div
+              className={`text-sm rounded-lg border px-3 py-2 ${
+                statusMessage.type === 'success'
+                  ? 'text-cmm-green bg-cmm-green/10 border-cmm-green/30'
+                  : statusMessage.type === 'error'
+                  ? 'text-red-400 bg-red-500/10 border-red-500/30'
+                  : 'text-gray-300 bg-gray-700/30 border-gray-600/30'
+              }`}
+            >
+              {statusMessage.text}
+            </div>
+          )}
 
           {/* Encryption Result */}
           {encryptionResult && (

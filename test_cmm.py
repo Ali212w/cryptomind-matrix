@@ -5,7 +5,7 @@
 
 import sys
 import os
-sys.path.append('/workspace/code/cmm_system')
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'code', 'cmm_system'))
 
 try:
     from cmm_main import CMMSystem
