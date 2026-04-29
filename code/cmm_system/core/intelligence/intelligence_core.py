@@ -28,6 +28,12 @@ from sklearn.cluster import DBSCAN
 import warnings
 warnings.filterwarnings('ignore')
 
+# SQLite-backed persistence for pattern occurrence counts (best-effort).
+try:
+    from cmm_storage import get_default_storage as _get_storage
+except Exception:  # pragma: no cover - storage is optional
+    _get_storage = None
+
 
 class IntelligenceCore:
     """
@@ -59,7 +65,24 @@ class IntelligenceCore:
         self.learning_rate = config.get('learning_rate', 0.01)
         self.pattern_analysis_depth = config.get('pattern_analysis_depth', 100)
         self.iteration_count = 0
-        
+
+        # Optional SQLite persistence: rehydrate signature keys so
+        # `len(self.patterns_database)` reflects historical learning across
+        # restarts. Detail payloads stay in-memory only (kept lightweight).
+        self.storage = _get_storage() if _get_storage is not None else None
+        if self.storage is not None:
+            try:
+                summary = self.storage.load_patterns_summary()
+                for sig in summary:
+                    self.patterns_database.setdefault(sig, [])
+                if summary:
+                    self.logger.info(
+                        "IntelligenceCore: restored %d pattern signatures from %s",
+                        len(summary), self.storage.db_path,
+                    )
+            except Exception as e:  # pragma: no cover
+                self.logger.warning("pattern restore failed: %s", e)
+
         self.logger.info("Intelligence Core initialized successfully")
     
     def analyze_data_pattern(self, data_stream: Any, context: Dict[str, Any] = None) -> Dict[str, Any]:
@@ -497,6 +520,8 @@ class IntelligenceCore:
             'features': features.tolist(),
             'timestamp': datetime.now().isoformat()
         })
+        if self.storage is not None:
+            self.storage.record_pattern(pattern_signature)
         
         # Limit history size
         if len(self.patterns_database[pattern_signature]) > 100:
@@ -514,8 +539,10 @@ class IntelligenceCore:
         pattern_signature = pattern_analysis['pattern_id']
         if pattern_signature not in self.patterns_database:
             self.patterns_database[pattern_signature] = []
-        
+
         self.patterns_database[pattern_signature].append(pattern_analysis)
+        if self.storage is not None:
+            self.storage.record_pattern(pattern_signature, payload=pattern_analysis)
     
     def get_status(self) -> Dict[str, Any]:
         """Get current status of Intelligence Core"""

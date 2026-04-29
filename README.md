@@ -7,8 +7,10 @@
 3. **موقع تحميل (HTML/CSS/JS)** — صفحة هبوط ثابتة لتنزيل النظام.
 
 > ⚠️ **حالة المشروع:** demo / تطوير. الإعدادات لا تُحفَظ بشكل دائم (in-memory).
-> هناك مصادقة بسيطة عبر `X-API-Key` (راجع قسم الأمان) لكنها للتطوير المحلي
-> فقط. لا تستخدمه في الإنتاج بدون مراجعة الملاحظات الأمنية في نهاية هذا الملف.
+> أحداث الشذوذ والـ patterns تُحفَظ الآن في SQLite (`cmm.db` — راجع قسم
+> *التخزين الدائم* أدناه). هناك مصادقة بسيطة عبر `X-API-Key` (راجع قسم
+> الأمان) لكنها للتطوير المحلي فقط. لا تستخدمه في الإنتاج بدون مراجعة
+> الملاحظات الأمنية في نهاية هذا الملف.
 
 ---
 
@@ -139,6 +141,9 @@ curl -s -X POST http://127.0.0.1:5000/api/encryption/decrypt \
 | POST   | `/api/security/scan`       | فحص أمني (يدمج تنبؤ نموذج ML الحقيقي عند توفّره) |
 | GET    | `/api/protection/status`   | الحالة الكاملة لنواة الحماية + ميتركس النموذج المدرَّب |
 | POST   | `/api/protection/predict`  | تشغيل النموذج على feature vector بصيغة NSL-KDD |
+| GET    | `/api/protection/anomalies` | استعراض الأحداث الشاذة المحفوظة في DB |
+| GET    | `/api/intelligence/patterns` | استعراض الـ patterns المحفوظة في DB |
+| GET    | `/api/storage/stats`       | معلومات الـ SQLite (الحجم، الأعداد، المسار) |
 | GET    | `/api/settings`            | جلب الإعدادات |
 | POST   | `/api/settings/update`     | تحديث الإعدادات |
 | POST   | `/api/system/restart`      | محاكاة إعادة تشغيل |
@@ -174,6 +179,45 @@ curl -s -X POST http://127.0.0.1:5000/api/encryption/decrypt \
 لقائمة كاملة بالملاحظات (تشمل الـ frontend والـ backend والازدواج بين
 `code/` و `cmm_download_website/public/`)، راجع تقرير الفحص الذي أنشأه
 Devin في جلسة سابقة.
+
+---
+
+## 💾 التخزين الدائم (SQLite)
+
+تستخدم النواة الآن SQLite لحفظ حالة قابلة للاسترجاع بعد إعادة التشغيل:
+
+| الجدول | المحتوى |
+|--------|---------|
+| `patterns` | تواقيع الـ patterns + عدد التكرارات + first/last seen |
+| `anomaly_events` | كل حدث شذوذ كشفه نموذج ML (الوقت، الـ score، الـ confidence، الـ features) |
+
+ملف الـ DB افتراضياً عند `cmm.db` في جذر المستودع. غيّره عبر متغيّر البيئة
+`CMM_DB_PATH` (مفيد مع Docker volumes). الملف **مستثنى من git** ويُولَّد
+تلقائياً عند بدء أول تشغيل.
+
+```bash
+# عرض الإحصائيات
+curl -H "X-API-Key: $CMM_API_KEY" http://127.0.0.1:5000/api/storage/stats
+
+# عرض آخر 20 حدث شذوذ
+curl -H "X-API-Key: $CMM_API_KEY" \
+  http://127.0.0.1:5000/api/protection/anomalies?limit=20
+
+# عرض الـ patterns
+curl -H "X-API-Key: $CMM_API_KEY" \
+  http://127.0.0.1:5000/api/intelligence/patterns?limit=50
+
+# فحص الـ DB يدوياً (sqlite3 مدمج في توزيعات Linux/macOS)
+sqlite3 cmm.db "SELECT COUNT(*) FROM anomaly_events;"
+sqlite3 cmm.db "SELECT signature, occurrences FROM patterns ORDER BY last_seen DESC LIMIT 10;"
+```
+
+**ضمانات التزامن:** الـ wrapper يستخدم WAL journal mode + per-instance
+RLock، فالقراءات (مثل polling من الـ dashboard) لا تحجز الكتابات. كل
+العمليات best-effort — فشل الـ DB لا يُسقط التنبؤ بل يُسجَّل warning فقط.
+
+> 💡 ملاحظة: الإعدادات (`/api/settings`) ما زالت in-memory في هذا الإصدار.
+> توسيع الـ persistence ليشملها قابل للإضافة لاحقاً.
 
 ---
 

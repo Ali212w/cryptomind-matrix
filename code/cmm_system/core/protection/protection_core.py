@@ -40,6 +40,12 @@ from sklearn.metrics import classification_report
 # ML detector trained on NSL-KDD; lazy-loaded on first prediction.
 from .ml_detector import MLAnomalyDetector
 
+# SQLite-backed persistence for anomaly events (best-effort).
+try:
+    from cmm_storage import get_default_storage as _get_storage
+except Exception:  # pragma: no cover - storage is optional
+    _get_storage = None
+
 
 class ThreatType(Enum):
     """ أنواع التهديدات المختلفة """
@@ -168,6 +174,22 @@ class ProtectionCore:
         # Real ML anomaly detector trained on NSL-KDD (lazy-loaded).
         self.ml_detector = MLAnomalyDetector()
 
+        # Optional SQLite persistence for anomaly events. Restoring the
+        # historical count keeps the dashboard "anomalies detected" gauge
+        # stable across restarts.
+        self.storage = _get_storage() if _get_storage is not None else None
+        if self.storage is not None:
+            try:
+                persisted = self.storage.count_anomalies()
+                if persisted:
+                    self.protection_metrics['total_anomalies_detected'] = persisted
+                    self.logger.info(
+                        "ProtectionCore: %d historical anomaly events in %s",
+                        persisted, self.storage.db_path,
+                    )
+            except Exception as e:  # pragma: no cover
+                self.logger.warning("anomaly-event restore failed: %s", e)
+
         self.logger.info("Protection Core initialized successfully")
 
     # ------------------------------------------------------------------
@@ -185,12 +207,21 @@ class ProtectionCore:
         result = self.ml_detector.predict(features)
         if result.get("is_anomaly"):
             self.protection_metrics['total_anomalies_detected'] += 1
-            self.anomaly_events.append({
-                'timestamp': datetime.now().isoformat(),
+            event_ts = datetime.now().isoformat()
+            event = {
+                'timestamp': event_ts,
                 'anomaly_score': result.get('anomaly_score'),
                 'confidence': result.get('confidence'),
                 'features': features,
-            })
+            }
+            self.anomaly_events.append(event)
+            if self.storage is not None:
+                self.storage.record_anomaly(
+                    timestamp=event_ts,
+                    anomaly_score=result.get('anomaly_score'),
+                    confidence=result.get('confidence'),
+                    features=features,
+                )
             # Bump the rolling threat level (clipped to [0, 1]) to reflect ML signal.
             self.current_threat_level = min(
                 1.0, max(self.current_threat_level, float(result.get('confidence', 0)))
