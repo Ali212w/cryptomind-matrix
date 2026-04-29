@@ -1,0 +1,25 @@
+CryptoMind Matrix
+Copyright 2026 Ali (Ali212w) <alshrfy088@gmail.com>
+
+This product is licensed under the Apache License, Version 2.0
+(see LICENSE in the repository root, or http://www.apache.org/licenses/LICENSE-2.0).
+
+------------------------------------------------------------------------------
+Third-party data attribution
+------------------------------------------------------------------------------
+
+The IsolationForest model in code/cmm_system/core/protection/ is trained on
+the NSL-KDD dataset, distributed by the Canadian Institute for Cybersecurity
+at the University of New Brunswick:
+
+    https://www.unb.ca/cic/datasets/nsl.html
+
+If you use this model in academic work, please cite the original publication:
+
+    M. Tavallaee, E. Bagheri, W. Lu, and A. A. Ghorbani,
+    "A Detailed Analysis of the KDD CUP 99 Data Set,"
+    Submitted to Second IEEE Symposium on Computational Intelligence
+    for Security and Defense Applications (CISDA), 2009.
+
+The NSL-KDD dataset is distributed under its own terms; this attribution
+is independent of the Apache 2.0 license that governs the source code.

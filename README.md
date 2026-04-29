@@ -1,5 +1,7 @@
 # CryptoMind Matrix (CMM)
 
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
 نظام تشفير وحماية متكامل، يتألف من ثلاثة مكوّنات:
 
 1. **Backend (Python)** — نواة CMM + خادم Flask API.
@@ -309,4 +311,41 @@ python test_cmm.py
 
 ## 📜 الترخيص
 
-(لم يُحدَّد بعد — أضف `LICENSE` قبل النشر العام.)
+هذا المشروع مرخّص تحت **[Apache License 2.0](LICENSE)**.
+
+```
+Copyright 2026 Ali (Ali212w) <alshrfy088@gmail.com>
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+```
+
+ملخّص ما تستطيعه (هذا ليس استشارة قانونية — راجع نص الترخيص الكامل):
+
+- ✅ استخدامه تجارياً ومجتمعياً.
+- ✅ تعديله وإعادة توزيعه (مع ذكر التغييرات بوضوح).
+- ✅ دمجه في مشاريع مغلقة المصدر، شرط الإبقاء على إشعار الحقوق وملف `LICENSE`.
+- 🛡️ Apache-2.0 يمنح حماية صريحة من براءات الاختراع: من يساهم بكود يمنحك ضمناً
+  ترخيصاً لاستخدام أي براءة اختراع مرتبطة به.
+- ❌ لا ضمانات — البرنامج يُقدَّم "كما هو".
+
+### إسناد البيانات (Data Attribution)
+
+نموذج `IsolationForest` في `code/cmm_system/core/protection/` مُدرَّب على
+**NSL-KDD** الموزَّع من معهد كندا للأمن السيبراني بجامعة New Brunswick:
+<https://www.unb.ca/cic/datasets/nsl.html>.
+
+عند الاستخدام الأكاديمي، يُرجى الاستشهاد بـ:
+
+> M. Tavallaee, E. Bagheri, W. Lu, and A. A. Ghorbani, *"A Detailed Analysis of
+> the KDD CUP 99 Data Set,"* in Proc. 2nd IEEE Symp. on Computational
+> Intelligence for Security and Defense Applications (CISDA), 2009.
+
+ترخيص الـ dataset مستقل عن Apache-2.0؛ راجع موقع UNB لشروط الاستخدام التفصيلية
+قبل أي إعادة توزيع للبيانات نفسها (الكود + النموذج المُدرَّب لا يتأثران بترخيص
+البيانات لكونهما عملاً مشتقاً اعتيادياً).
+
+تفاصيل إضافية في ملف [`NOTICE`](NOTICE).
