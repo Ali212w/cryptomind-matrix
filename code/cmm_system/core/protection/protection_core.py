@@ -37,6 +37,9 @@ from sklearn.cluster import DBSCAN
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import classification_report
 
+# ML detector trained on NSL-KDD; lazy-loaded on first prediction.
+from .ml_detector import MLAnomalyDetector
+
 
 class ThreatType(Enum):
     """ أنواع التهديدات المختلفة """
@@ -161,8 +164,42 @@ class ProtectionCore:
         
         # Initialize baseline measurements
         self._initialize_baseline_measurements()
-        
+
+        # Real ML anomaly detector trained on NSL-KDD (lazy-loaded).
+        self.ml_detector = MLAnomalyDetector()
+
         self.logger.info("Protection Core initialized successfully")
+
+    # ------------------------------------------------------------------
+    # ML inference (NSL-KDD trained IsolationForest)
+    # ------------------------------------------------------------------
+
+    def predict_anomaly_ml(self, features: Dict[str, Any]) -> Dict[str, Any]:
+        """Run an anomaly prediction against the trained model.
+
+        `features` should be a dict using NSL-KDD column names. Missing keys
+        are treated as 0; unknown categorical values map to a reserved
+        __UNKNOWN__ slot (matches preprocessing in the training script).
+        Falls back to a benign result if the model artifact isn't loaded.
+        """
+        result = self.ml_detector.predict(features)
+        if result.get("is_anomaly"):
+            self.protection_metrics['total_anomalies_detected'] += 1
+            self.anomaly_events.append({
+                'timestamp': datetime.now().isoformat(),
+                'anomaly_score': result.get('anomaly_score'),
+                'confidence': result.get('confidence'),
+                'features': features,
+            })
+            # Bump the rolling threat level (clipped to [0, 1]) to reflect ML signal.
+            self.current_threat_level = min(
+                1.0, max(self.current_threat_level, float(result.get('confidence', 0)))
+            )
+        return result
+
+    def ml_status(self) -> Dict[str, Any]:
+        """Snapshot of the ML detector's state for /api/protection/status."""
+        return self.ml_detector.status()
     
     def _initialize_anomaly_models(self) -> Dict[str, IsolationForest]:
         """Initialize anomaly detection models for different system aspects"""
@@ -1342,6 +1379,9 @@ class ProtectionCore:
     
     def get_status(self) -> Dict[str, Any]:
         """Get current status of Protection Core"""
+        ml = self.ml_detector.status() if hasattr(self, 'ml_detector') else {
+            'model_loaded': False
+        }
         return {
             'initialized': True,
             'monitoring_active': self.monitoring_active,
@@ -1351,6 +1391,11 @@ class ProtectionCore:
             'current_threat_level': self.current_threat_level,
             'metrics': self.protection_metrics,
             'baseline_established': bool(self.baseline_metrics),
+            'ml': {
+                'model_loaded': ml.get('model_loaded', False),
+                'metrics': ml.get('metrics', {}),
+                'load_error': ml.get('load_error'),
+            },
             'last_updated': datetime.now().isoformat()
         }
     

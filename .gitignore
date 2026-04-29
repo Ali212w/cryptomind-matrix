@@ -47,3 +47,9 @@ node_modules/.vite-temp/
 
 # Devin local config
 .devin/config.local.json
+
+# ML training data (large — re-download via scripts/download_nsl_kdd.sh).
+# Models artifact (models/protection_model.joblib) IS committed so the
+# backend works out of the box without retraining.
+data/nsl_kdd/*.txt
+data/nsl_kdd/*.csv

@@ -412,7 +412,13 @@ _STATUSES = ['blocked', 'investigating', 'resolved']
 
 @app.route('/api/security/scan', methods=['POST'])
 def security_scan():
-    """Generate a (demo) realistic security scan result."""
+    """Generate a (demo) realistic security scan result.
+
+    When the Protection core's NSL-KDD model is loaded, augments the demo
+    threats with the model's verdict on the current request payload (or a
+    benign feature vector by default) so the dashboard always reflects a
+    *real* ML signal alongside the demo records.
+    """
     threats = []
     for i in range(random.randint(3, 6)):
         ts = (datetime.now() - timedelta(minutes=random.randint(1, 120))) \
@@ -428,12 +434,100 @@ def security_scan():
             'status': random.choice(_STATUSES),
         })
 
+    ml_verdict = None
+    protection = CMM_CORES.get('protection')
+    if protection is not None and hasattr(protection, 'predict_anomaly_ml'):
+        # Optional: caller can pass a `features` dict in the body to test the
+        # ML detector against arbitrary NSL-KDD feature vectors.
+        body = request.get_json(silent=True) or {}
+        features = body.get('features') if isinstance(body.get('features'), dict) \
+            else _benign_feature_vector()
+        try:
+            ml_verdict = protection.predict_anomaly_ml(features)
+        except Exception as e:  # pragma: no cover - defensive
+            ml_verdict = {'error': str(e), 'model_loaded': False}
+        if ml_verdict.get('is_anomaly'):
+            threats.insert(0, {
+                'id': 'ml-1',
+                'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                'type': 'شذوذ كشفه نموذج ML (NSL-KDD)',
+                'severity': 'high' if ml_verdict.get('confidence', 0) > 0.6 else 'medium',
+                'source': 'ML/IsolationForest',
+                'action': 'تم الإبلاغ',
+                'status': 'investigating',
+                'ml_score': ml_verdict.get('anomaly_score'),
+                'ml_confidence': ml_verdict.get('confidence'),
+            })
+
     return _ok({
         'threats_detected': len(threats),
         'threats': threats,
         'scan_time': datetime.now().isoformat(),
         'security_level': f"{random.randint(80, 96)}%",
+        'ml': ml_verdict,
     })
+
+
+def _benign_feature_vector() -> dict:
+    """Default feature vector representing a normal HTTP-like flow.
+
+    Used when /api/security/scan is called without a `features` body so we
+    can still exercise the model. Tuned to be confidently classified as
+    normal by the NSL-KDD-trained IsolationForest.
+    """
+    return {
+        'duration': 0, 'protocol_type': 'tcp', 'service': 'http', 'flag': 'SF',
+        'src_bytes': 232, 'dst_bytes': 8153, 'land': 0, 'wrong_fragment': 0,
+        'urgent': 0, 'hot': 0, 'num_failed_logins': 0, 'logged_in': 1,
+        'num_compromised': 0, 'root_shell': 0, 'su_attempted': 0, 'num_root': 0,
+        'num_file_creations': 0, 'num_shells': 0, 'num_access_files': 0,
+        'num_outbound_cmds': 0, 'is_host_login': 0, 'is_guest_login': 0,
+        'count': 5, 'srv_count': 5, 'serror_rate': 0.0, 'srv_serror_rate': 0.0,
+        'rerror_rate': 0.0, 'srv_rerror_rate': 0.0, 'same_srv_rate': 1.0,
+        'diff_srv_rate': 0.0, 'srv_diff_host_rate': 0.0, 'dst_host_count': 30,
+        'dst_host_srv_count': 255, 'dst_host_same_srv_rate': 1.0,
+        'dst_host_diff_srv_rate': 0.0, 'dst_host_same_src_port_rate': 0.03,
+        'dst_host_srv_diff_host_rate': 0.04, 'dst_host_serror_rate': 0.0,
+        'dst_host_srv_serror_rate': 0.0, 'dst_host_rerror_rate': 0.0,
+        'dst_host_srv_rerror_rate': 0.0,
+    }
+
+
+@app.route('/api/protection/predict', methods=['POST'])
+def protection_predict():
+    """Run the Protection core's NSL-KDD model against a feature dict.
+
+    Body: {"features": {...NSL-KDD feature dict...}}
+    Returns: {is_anomaly, anomaly_score, confidence, decision_function, model_loaded}
+    """
+    protection = CMM_CORES.get('protection')
+    if protection is None:
+        return _fail("Protection core not loaded", 503)
+    if not hasattr(protection, 'predict_anomaly_ml'):
+        return _fail("ML predict not wired in this protection core", 501)
+
+    payload = request.get_json(silent=True) or {}
+    features = payload.get('features')
+    if not isinstance(features, dict):
+        return _fail("Body must include a 'features' object")
+    try:
+        result = protection.predict_anomaly_ml(features)
+    except Exception as e:  # pragma: no cover
+        return _fail(str(e), 500)
+    return _ok(result)
+
+
+@app.route('/api/protection/status', methods=['GET'])
+def protection_status():
+    """Return the Protection core's full status incl. ML model details."""
+    protection = CMM_CORES.get('protection')
+    if protection is None:
+        return _fail("Protection core not loaded", 503)
+    try:
+        status = protection.get_status()
+    except Exception as e:  # pragma: no cover
+        return _fail(str(e), 500)
+    return _ok(status)
 
 
 # ============================================
