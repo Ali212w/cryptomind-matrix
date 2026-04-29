@@ -6,13 +6,17 @@ Flask API لربط لوحة التحكم React بنظام Python.
 ملاحظات أمنية:
 - في وضع Demo (الافتراضي): يُستخدم تشفير Fernet المتماثل من مكتبة `cryptography`،
   مما يسمح بعمليات تشفير/فك تشفير حقيقية round-trip.
-- لا يوجد تطبيق مصادقة (authentication) في هذا المثال — أضف JWT/API Keys قبل أي
-  استخدام إنتاجي.
+- المصادقة: كل endpoints تحت /api/ (باستثناء /api/health و OPTIONS preflight) تتطلّب
+  ترويسة X-API-Key. القيمة تُقرأ من CMM_API_KEY env var. إذا لم تُحدَّد يولّد الخادم
+  مفتاحاً عشوائياً عند الإقلاع ويطبعه — هذا للتطوير المحلي فقط، اضبط CMM_API_KEY
+  صراحةً في الإنتاج.
 - في الإنتاج، اضبط متغيّر البيئة FLASK_DEBUG=0 (الافتراضي) واربط الخادم بمنفذ
   داخلي (مثلاً 127.0.0.1) أو خلف Reverse Proxy.
 """
 
+import hmac
 import os
+import secrets
 import sys
 import random
 from datetime import datetime, timedelta
@@ -79,13 +83,54 @@ _default_origins = [
 _extra_origin = os.environ.get("FRONTEND_ORIGIN", "").strip()
 if _extra_origin:
     _default_origins.append(_extra_origin)
-CORS(app, resources={r"/api/*": {"origins": _default_origins}})
+CORS(
+    app,
+    resources={
+        r"/api/*": {
+            "origins": _default_origins,
+            "allow_headers": ["Content-Type", "X-API-Key"],
+        }
+    },
+)
 
 # Initialize a single Fernet key for the lifetime of the process. In a real
 # deployment this would come from a secrets manager + key rotation, not a
 # fresh in-memory key on every restart.
 _FERNET_KEY = Fernet.generate_key()
 _fernet = Fernet(_FERNET_KEY)
+
+
+# ============================================
+# API key authentication
+# ============================================
+
+_API_KEY_ENV = os.environ.get('CMM_API_KEY', '').strip()
+if _API_KEY_ENV:
+    _API_KEY = _API_KEY_ENV
+    _API_KEY_AUTOGEN = False
+else:
+    _API_KEY = secrets.token_urlsafe(32)
+    _API_KEY_AUTOGEN = True
+
+# Routes that bypass auth: liveness probe + CORS preflight handled separately.
+_PUBLIC_PATHS = {'/api/health'}
+
+
+@app.before_request
+def _require_api_key():
+    # Allow CORS preflight without auth — the browser sends OPTIONS with no
+    # custom headers, so the actual request below will still be challenged.
+    if request.method == 'OPTIONS':
+        return None
+    path = request.path
+    if not path.startswith('/api/'):
+        return None
+    if path in _PUBLIC_PATHS:
+        return None
+    provided = request.headers.get('X-API-Key', '')
+    if not provided or not hmac.compare_digest(provided, _API_KEY):
+        return _fail('Unauthorized: missing or invalid X-API-Key header', 401)
+    return None
 
 
 # ============================================
@@ -456,6 +501,12 @@ if __name__ == '__main__':
             print(f'   ! {_name}: {_err}')
     print(f'🐛 debug={debug_flag}  (set FLASK_DEBUG=1 to enable)')
     print(f'🌐 Allowed CORS origins: {_default_origins}')
+    if _API_KEY_AUTOGEN:
+        print('⚠️  CMM_API_KEY env var not set — generated a one-shot key for')
+        print('    this run. Set CMM_API_KEY=<value> in env to keep a stable key.')
+        print(f'    Current API key: {_API_KEY}')
+    else:
+        print('🔐 X-API-Key auth: enabled (loaded from CMM_API_KEY env var)')
     print('=' * 60)
 
     app.run(host=host, port=port, debug=debug_flag)
