@@ -6,9 +6,9 @@
 2. **Dashboard (React + TypeScript + Vite)** — لوحة تحكم تتصل بـ Flask API.
 3. **موقع تحميل (HTML/CSS/JS)** — صفحة هبوط ثابتة لتنزيل النظام.
 
-> ⚠️ **حالة المشروع:** demo / تطوير. لا يحتوي على مصادقة (authentication)
-> ولا تخزين دائم للإعدادات. لا تستخدمه في الإنتاج بدون مراجعة الملاحظات
-> الأمنية في نهاية هذا الملف.
+> ⚠️ **حالة المشروع:** demo / تطوير. الإعدادات لا تُحفَظ بشكل دائم (in-memory).
+> هناك مصادقة بسيطة عبر `X-API-Key` (راجع قسم الأمان) لكنها للتطوير المحلي
+> فقط. لا تستخدمه في الإنتاج بدون مراجعة الملاحظات الأمنية في نهاية هذا الملف.
 
 ---
 
@@ -68,6 +68,7 @@ python api_server.py
 | `FLASK_PORT` | `5000` | المنفذ |
 | `FLASK_DEBUG` | `0` | اضبطه `1` لتفعيل الـ Werkzeug debugger (للتطوير فقط) |
 | `FRONTEND_ORIGIN` | (فارغ) | إضافة origin إضافي لقائمة CORS |
+| `CMM_API_KEY` | (يُولَّد) | مفتاح المصادقة المطلوب في ترويسة `X-API-Key`. إن لم يُحدَّد يولّد الخادم مفتاحاً عشوائياً ويطبعه عند الإقلاع. |
 
 ### 3) تشغيل الـ Dashboard
 
@@ -76,11 +77,16 @@ python api_server.py
 ```bash
 cd cryptomind-matrix-dashboard
 cp .env.example .env        # يضع VITE_API_BASE_URL=http://localhost:5000
+# ضع المفتاح في .env (انسخه من سطر "Current API key" الذي يطبعه الخادم،
+# أو اضبط CMM_API_KEY في environment الخادم وضع نفس القيمة هنا):
+#   VITE_API_KEY=<your-key>
 pnpm install
 pnpm dev                    # http://localhost:5173
 ```
 
-تأكّد أن `VITE_API_BASE_URL` في `.env` يطابق عنوان الـ Flask API.
+تأكّد أن `VITE_API_BASE_URL` في `.env` يطابق عنوان الـ Flask API و
+`VITE_API_KEY` يطابق `CMM_API_KEY` في الخادم. إذا لم يتطابقا، كل
+طلبات الـ API ستفشل بـ HTTP 401 وستظهر شارة "وضع غير متصل".
 
 ### 4) التحقق
 
@@ -91,15 +97,21 @@ pnpm dev                    # http://localhost:5173
 اختبارات سريعة من سطر الأوامر:
 
 ```bash
+# /api/health عام (لا يحتاج مفتاحاً):
 curl http://127.0.0.1:5000/api/health
-curl http://127.0.0.1:5000/api/status
+
+# باقي الـ endpoints تتطلّب X-API-Key:
+export CMM_API_KEY=<value-from-server-startup-or-your-env>
+curl -H "X-API-Key: $CMM_API_KEY" http://127.0.0.1:5000/api/status
 
 # تشفير/فك تشفير حقيقي round-trip:
 TOKEN=$(curl -s -X POST http://127.0.0.1:5000/api/encryption/encrypt \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: $CMM_API_KEY" \
   -d '{"data":"hello"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['data']['encrypted_data'])")
 curl -s -X POST http://127.0.0.1:5000/api/encryption/decrypt \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: $CMM_API_KEY" \
   -d "{\"data\":\"$TOKEN\"}"
 ```
 
@@ -135,8 +147,11 @@ curl -s -X POST http://127.0.0.1:5000/api/encryption/decrypt \
   `cryptography`. مفتاح Fernet يُولَّد عشوائياً عند بدء كل عملية، أي
   إعادة تشغيل الخادم تُبطل الـ tokens السابقة. في الإنتاج: استخدم secrets
   manager + key rotation.
-- **لا توجد مصادقة (authentication)** على أي endpoint. أضف JWT/API Keys قبل
-  أي نشر.
+- **المصادقة:** كل الـ endpoints (عدا `/api/health` و OPTIONS preflight)
+  تتطلّب ترويسة `X-API-Key`. القيمة من `CMM_API_KEY` env var. إذا لم تُحدَّد
+  يولّد الخادم مفتاحاً ويطبعه — هذا للتطوير المحلي فقط، لا تعتمد عليه في
+  الإنتاج. قارن المفاتيح بـ `hmac.compare_digest` لتجنّب timing attacks.
+  لإنتاج جدّي: ضع reverse proxy + auth أقوى (JWT / mTLS / OAuth).
 - **CORS** مقيّد افتراضياً لـ `localhost:5173/4173`. وسّعه عبر
   `FRONTEND_ORIGIN` إن لزم.
 - **`debug` يساوي False** افتراضياً. لا تشغّل `FLASK_DEBUG=1` على واجهة

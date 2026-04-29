@@ -10,6 +10,8 @@ const API_BASE_URL =
     ''
   ) || 'http://localhost:5000';
 
+const API_KEY = (import.meta.env.VITE_API_KEY as string | undefined) ?? '';
+
 export interface ApiEnvelope<T> {
   success: boolean;
   data?: T;
@@ -24,6 +26,19 @@ export class ApiError extends Error {
   }
 }
 
+function buildHeaders(extra?: HeadersInit): HeadersInit {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (API_KEY) {
+    headers['X-API-Key'] = API_KEY;
+  }
+  if (extra) {
+    Object.assign(headers, extra as Record<string, string>);
+  }
+  return headers;
+}
+
 async function request<T>(
   path: string,
   init: RequestInit = {}
@@ -32,8 +47,8 @@ async function request<T>(
   let res: Response;
   try {
     res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json', ...(init.headers || {}) },
       ...init,
+      headers: buildHeaders(init.headers),
     });
   } catch (e) {
     throw new ApiError(
