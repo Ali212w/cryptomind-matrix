@@ -24,10 +24,23 @@ def test_update_settings_writes_back_in_memory(client, auth_headers):
     assert body["success"] is True
     assert body["data"]["settings"]["systemName"] == "PYTEST-MARKER-VALUE"
     assert body["data"]["settings"]["sessionTimeout"] == 99
+    # Persisted flag confirms the SQLite write path is wired.
+    assert body["data"]["persisted"] is True
 
     # GET should reflect the update within the same process.
     after = client.get("/api/settings", headers=auth_headers).get_json()["data"]
     assert after["systemName"] == "PYTEST-MARKER-VALUE"
+
+
+def test_update_settings_persists_to_storage(client, auth_headers, storage):
+    """Update via API ⇒ row visible in CMMStorage.load_settings() (PR #10)."""
+    client.post(
+        "/api/settings/update",
+        json={"systemName": "FROM-API-CALL"},
+        headers=auth_headers,
+    )
+    persisted = storage.load_settings()
+    assert persisted.get("systemName") == "FROM-API-CALL"
 
 
 def test_update_settings_ignores_unknown_keys(client, auth_headers):
