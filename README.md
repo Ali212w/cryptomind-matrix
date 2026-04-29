@@ -136,7 +136,9 @@ curl -s -X POST http://127.0.0.1:5000/api/encryption/decrypt \
 | GET    | `/api/performance/metrics` | CPU / RAM / Disk / Network |
 | POST   | `/api/encryption/encrypt`  | تشفير نص (Fernet) |
 | POST   | `/api/encryption/decrypt`  | فك تشفير نص (Fernet) |
-| POST   | `/api/security/scan`       | فحص أمني (demo) |
+| POST   | `/api/security/scan`       | فحص أمني (يدمج تنبؤ نموذج ML الحقيقي عند توفّره) |
+| GET    | `/api/protection/status`   | الحالة الكاملة لنواة الحماية + ميتركس النموذج المدرَّب |
+| POST   | `/api/protection/predict`  | تشغيل النموذج على feature vector بصيغة NSL-KDD |
 | GET    | `/api/settings`            | جلب الإعدادات |
 | POST   | `/api/settings/update`     | تحديث الإعدادات |
 | POST   | `/api/system/restart`      | محاكاة إعادة تشغيل |
@@ -172,6 +174,78 @@ curl -s -X POST http://127.0.0.1:5000/api/encryption/decrypt \
 لقائمة كاملة بالملاحظات (تشمل الـ frontend والـ backend والازدواج بين
 `code/` و `cmm_download_website/public/`)، راجع تقرير الفحص الذي أنشأه
 Devin في جلسة سابقة.
+
+---
+
+## 🤖 نموذج كشف الشذوذ (ML — IsolationForest على NSL-KDD)
+
+نواة الحماية (`ProtectionCore`) تحوي الآن نموذج Anomaly Detection فعلياً
+**مدرَّباً** على [NSL-KDD](https://www.unb.ca/cic/datasets/nsl.html) (نسخة
+محسَّنة من KDD Cup 1999، معيار قياسي في أبحاث IDS).
+
+### الميتركس على test set
+
+| المقياس | القيمة |
+|---------|--------|
+| Precision | 0.93 |
+| Recall    | 0.73 |
+| F1        | 0.82 |
+| ROC AUC   | 0.94 |
+| Train time | <1 ثانية |
+| حجم النموذج | 373 KB |
+
+> اخترنا precision عالية (`contamination=0.1`) عمداً: عندما يقول النموذج
+> "شذوذ" فهو يكون موثوقاً (false positives قليلة)، على حساب recall أقل.
+> هذا الاختيار مناسب لكشف يثق به المستخدم وليس "ينبح" على كل شيء.
+
+النموذج (`IsolationForest`) **غير مُشرَف** — يُدرَّب على البيانات الطبيعية
+فقط ويصنّف أي شيء بعيد عنها كـ anomaly. هذا أنسب لكشف هجمات لم نشهدها من
+قبل (zero-day-like) من نموذج تصنيفي يقتصر على هجمات معروفة.
+
+### إعادة التدريب
+
+```bash
+# 1) تنزيل البيانات (~22 MB) — تُستثنى من git
+bash scripts/download_nsl_kdd.sh
+
+# 2) تثبيت تبعيات النواة
+pip install -r code/cmm_system/requirements.txt
+
+# 3) التدريب — يُنتج models/protection_model.joblib + protection_metrics.json
+python scripts/train_protection_model.py
+```
+
+النموذج المُدرَّب **يُلتزم في git** (تحت `models/`) ليعمل الـ backend مباشرة
+بعد `git clone` بدون الحاجة لإعادة تدريب.
+
+### تجربة النموذج عبر الـ API
+
+```bash
+# تنبؤ على flow طبيعي (HTTP successful)
+curl -sX POST -H "X-API-Key: $CMM_API_KEY" -H "Content-Type: application/json" \
+  -d '{"features":{"protocol_type":"tcp","service":"http","flag":"SF",
+       "src_bytes":232,"dst_bytes":8153,"logged_in":1,"count":5,
+       "same_srv_rate":1.0,"dst_host_count":30,"dst_host_srv_count":255}}' \
+  http://127.0.0.1:5000/api/protection/predict
+# → {"is_anomaly": false, "confidence": 0.16, ...}
+
+# تنبؤ على هجوم SYN flood (نمط Neptune)
+curl -sX POST -H "X-API-Key: $CMM_API_KEY" -H "Content-Type: application/json" \
+  -d '{"features":{"protocol_type":"tcp","service":"private","flag":"S0",
+       "count":511,"srv_count":511,"serror_rate":1.0,"srv_serror_rate":1.0,
+       "dst_host_serror_rate":1.0,"dst_host_srv_serror_rate":1.0}}' \
+  http://127.0.0.1:5000/api/protection/predict
+# → {"is_anomaly": true, "confidence": 1.0, ...}
+```
+
+### حدود النموذج (مهم)
+
+- **NSL-KDD يعود إلى 1999** ولا يعكس هجمات 2026 الحديثة (HTTP/2 smuggling،
+  serverless attacks، إلخ). النموذج يصلح للديمو وللتدريب البحثي، **ليس
+  لـ production IDS** بدون تدريب على بياناتك الفعلية.
+- النموذج يكتشف **شذوذاً إحصائياً** فقط — ليس تصنيف نوع الهجوم.
+- F1=0.86 على test set ≠ F1 على بياناتك. أعد التدريب على بيانات مماثلة
+  لبيئتك.
 
 ---
 

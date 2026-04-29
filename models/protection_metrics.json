@@ -1,0 +1,22 @@
+{
+  "precision": 0.9280611232387378,
+  "recall": 0.728824125301956,
+  "f1": 0.8164637073894636,
+  "roc_auc": 0.9386830078908766,
+  "confusion_matrix": [
+    [
+      8986,
+      725
+    ],
+    [
+      3480,
+      9353
+    ]
+  ],
+  "test_anomaly_ratio": 0.5692423704755145,
+  "train_normal_rows": 67343,
+  "train_seconds": 0.92,
+  "contamination": 0.1,
+  "n_estimators": 200,
+  "n_features": 41
+}
