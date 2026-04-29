@@ -65,6 +65,25 @@ export interface SystemStatusPayload {
   stats: SystemStats;
   resources: ResourceMetrics;
   demo_mode: boolean;
+  available_cores?: string[];
+  core_errors?: Record<string, string>;
+}
+
+export interface CoreStatusDetails {
+  initialized?: boolean;
+  monitoring_active?: boolean;
+  active_keys?: number;
+  cache_size?: number;
+  encryption_profiles?: string[];
+  patterns_stored?: number;
+  iteration_count?: number;
+  current_threat_level?: number | string;
+  security_events_count?: number;
+  anomaly_events_count?: number;
+  baseline_established?: boolean;
+  metrics?: Record<string, unknown>;
+  last_updated?: string;
+  [key: string]: unknown;
 }
 
 export interface ResourceMetrics {
@@ -138,6 +157,10 @@ export const api = {
 
   getStatus(): Promise<SystemStatusPayload> {
     return request<SystemStatusPayload>('/api/status');
+  },
+
+  getCoreStatus(coreId: string): Promise<CoreStatusDetails> {
+    return request<CoreStatusDetails>(`/api/cores/${encodeURIComponent(coreId)}/status`);
   },
 
   getPerformanceMetrics(): Promise<ResourceMetrics> {
