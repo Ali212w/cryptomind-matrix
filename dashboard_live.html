@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CryptoMind Matrix - لوحة التحكم الحية</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+            padding: 25px;
+            border-radius: 15px;
+            margin-bottom: 25px;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .status-badge {
+            display: inline-block;
+            background: #10b981;
+            padding: 10px 20px;
+            border-radius: 25px;
+            color: white;
+            font-weight: bold;
+            margin-top: 10px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.7;
+            }
+        }
+
+        .sidebar {
+            position: fixed;
+            right: 0;
+            top: 0;
+            width: 250px;
+            height: 100vh;
+            background: #1e293b;
+            padding: 20px;
+            box-shadow: -2px 0 10px rgba(0, 0, 0, 0.3);
+        }
+
+        .main-content {
+            margin-left: 20px;
+            margin-right: 270px;
+        }
+
+        .nav-button {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            background: #374151;
+            color: white;
+            padding: 15px 20px;
+            margin: 10px 0;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 16px;
+            text-align: right;
+        }
+
+        .nav-button:hover {
+            background: #4b5563;
+            transform: translateX(-5px);
+        }
+
+        .nav-button.active {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+        }
+
+        .nav-button i {
+            margin-left: 10px;
+            font-size: 20px;
+        }
+
+        .content-area {
+            background: #1f2937;
+            padding: 30px;
+            border-radius: 15px;
+            min-height: 500px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .card {
+            background: #374151;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+            transition: transform 0.3s;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .card h4 {
+            margin-bottom: 15px;
+            color: #e2e8f0;
+        }
+
+        .progress-bar {
+            background: #1f2937;
+            height: 12px;
+            border-radius: 6px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #3b82f6, #10b981);
+            transition: width 0.3s;
+            border-radius: 6px;
+        }
+
+        .btn {
+            background: #3b82f6;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+            margin: 5px;
+        }
+
+        .btn:hover {
+            background: #2563eb;
+            transform: scale(1.05);
+        }
+
+        .btn-success {
+            background: #10b981;
+        }
+
+        .btn-success:hover {
+            background: #059669;
+        }
+
+        .btn-warning {
+            background: #f59e0b;
+        }
+
+        .btn-warning:hover {
+            background: #d97706;
+        }
+
+        .btn-danger {
+            background: #ef4444;
+        }
+
+        .btn-danger:hover {
+            background: #dc2626;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #9ca3af;
+        }
+
+        .metric-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #10b981;
+            margin: 10px 0;
+        }
+
+        input[type="text"],
+        input[type="number"],
+        textarea {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            background: #1f2937;
+            color: white;
+            border: 1px solid #4b5563;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        label {
+            display: block;
+            margin: 15px 0 5px;
+            color: #e2e8f0;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="sidebar">
+        <div style="text-align: center; margin-bottom: 30px;">
+            <h2>🔐 CMM</h2>
+            <p style="font-size: 12px; color: #9ca3af;">نظام التشفير المتقدم</p>
+        </div>
+
+        <button class="nav-button active" onclick="showSection('dashboard')">
+            📊 لوحة التحكم
+        </button>
+        <button class="nav-button" onclick="showSection('encryption')">
+            🔐 أدوات التشفير
+        </button>
+        <button class="nav-button" onclick="showSection('performance')">
+            ⚡ مراقبة الأداء
+        </button>
+        <button class="nav-button" onclick="showSection('security')">
+            🛡️ فحص الأمان
+        </button>
+        <button class="nav-button" onclick="showSection('settings')">
+            ⚙️ الإعدادات
+        </button>
+    </div>
+
+    <div class="main-content">
+        <div class="header">
+            <h1>🛡️ CryptoMind Matrix</h1>
+            <p>نظام الحماية والتشفير الذكي المتقدم</p>
+            <div class="status-badge" id="systemStatus">🔄 جاري التحميل...</div>
+        </div>
+
+        <div class="content-area" id="content">
+            <div class="loading">⏳ جاري تحميل البيانات...</div>
+        </div>
+    </div>
+
+    <script>
+        // API Configuration
+        const API_BASE = 'http://localhost:5000/api';
+        let currentSection = 'dashboard';
+        let refreshInterval = null;
+
+        // Utility function to call API
+        async function callAPI(endpoint, method = 'GET', data = null) {
+            try {
+                const options = {
+                    method: method,
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                };
+
+                if (data && method !== 'GET') {
+                    options.body = JSON.stringify(data);
+                }
+
+                const response = await fetch(`${API_BASE}${endpoint}`, options);
+                const result = await response.json();
+                return result;
+            } catch (error) {
+                console.error('API Error:', error);
+                return { success: false, error: error.message };
+            }
+        }
+
+        // Show different sections
+        async function showSection(section) {
+            currentSection = section;
+
+            // Update active button
+            document.querySelectorAll('.nav-button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+
+            // Clear refresh interval
+            if (refreshInterval) {
+                clearInterval(refreshInterval);
+                refreshInterval = null;
+            }
+
+            // Load section content
+            const contentDiv = document.getElementById('content');
+            contentDiv.innerHTML = '<div class="loading">⏳ جاري التحميل...</div>';
+
+            switch (section) {
+                case 'dashboard':
+                    await loadDashboard();
+                    break;
+                case 'encryption':
+                    loadEncryption();
+                    break;
+                case 'performance':
+                    await loadPerformance();
+                    break;
+                case 'security':
+                    loadSecurity();
+                    break;
+                case 'settings':
+                    loadSettings();
+                    break;
+            }
+        }
+
+        // Load Dashboard
+        async function loadDashboard() {
+            const status = await callAPI('/status');
+
+            if (!status.success) {
+                document.getElementById('content').innerHTML =
+                    `<div class="card"><h4>⚠️ خطأ في الاتصال</h4><p>${status.error}</p></div>`;
+                return;
+            }
+
+            const data = status.data;
+            const metrics = data.metrics || {};
+            const resources = data.resources || {};
+
+            document.getElementById('content').innerHTML = `
+                <h3>📊 لوحة التحكم الرئيسية</h3>
+                <p>مراقبة حية لنظام CryptoMind Matrix</p>
+                
+                <div class="grid-2" style="margin-top: 20px;">
+                    <div class="card">
+                        <h4>📈 البيانات المعالجة</h4>
+                        <div class="metric-value">${metrics.data_processed || 0}</div>
+                        <p>إجمالي البيانات المعالجة</p>
+                    </div>
+                    
+                    <div class="card">
+                        <h4>🔐 البيانات المشفرة</h4>
+                        <div class="metric-value">${metrics.data_encrypted || 0}</div>
+                        <p>بيانات محمية بنجاح</p>
+                    </div>
+                    
+                    <div class="card">
+                        <h4>🛡️ التهديدات المحجوبة</h4>
+                        <div class="metric-value">${metrics.threats_detected || 0}</div>
+                        <p>تهديدات تم اكتشافها وحجبها</p>
+                    </div>
+                    
+                    <div class="card">
+                        <h4>⚡ الشذوذات المنعة</h4>
+                        <div class="metric-value">${metrics.anomalies_prevented || 0}</div>
+                        <p>أنماط شاذة تم منعها</p>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 30px;">
+                    <h4>📊 موارد النظام</h4>
+                    <div class="grid-2">
+                        <div class="card">
+                            <div>المعالج (CPU)</div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" style="width: ${resources.cpu || 0}%"></div>
+                            </div>
+                            <div>${(resources.cpu || 0).toFixed(1)}%</div>
+                        </div>
+                        
+                        <div class="card">
+                            <div>الذاكرة (RAM)</div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" style="width: ${resources.memory || 0}%"></div>
+                            </div>
+                            <div>${(resources.memory || 0).toFixed(1)}%</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Auto-refresh every 5 seconds
+            refreshInterval = setInterval(loadDashboard, 5000);
+        }
+
+        // Load Encryption Tools
+        function loadEncryption() {
+            document.getElementById('content').innerHTML = `
+                <h3>🔐 أدوات التشفير</h3>
+                
+                <div class="card" style="margin-top: 20px;">
+                    <h4>تشفير البيانات</h4>
+                    <label>أدخل النص المراد تشفيره:</label>
+                    <textarea id="encryptInput" rows="3" placeholder="اكتب النص هنا..."></textarea>
+                    <button class="btn btn-success" onclick="encryptData()">🔐 تشفير</button>
+                    
+                    <div id="encryptResult" style="margin-top: 15px;"></div>
+                </div>
+                
+                <div class="card" style="margin-top: 20px;">
+                    <h4>فك التشفير</h4>
+                    <label>أدخل البيانات المشفرة:</label>
+                    <textarea id="decryptInput" rows="3" placeholder="البيانات المشفرة..."></textarea>
+                    <button class="btn btn-success" onclick="decryptData()">🔓 فك التشفير</button>
+                    
+                    <div id="decryptResult" style="margin-top: 15px;"></div>
+                </div>
+            `;
+        }
+
+        // Encrypt Data
+        async function encryptData() {
+            const input = document.getElementById('encryptInput').value;
+            if (!input) {
+                alert('الرجاء إدخال نص للتشفير');
+                return;
+            }
+
+            const resultDiv = document.getElementById('encryptResult');
+            resultDiv.innerHTML = '<div class="loading">⏳ جاري التشفير...</div>';
+
+            const result = await callAPI('/encryption/encrypt', 'POST', { data: input });
+
+            if (result.success) {
+                resultDiv.innerHTML = `
+                    <div style="background: #1f2937; padding: 15px; border-radius: 8px; margin-top: 10px;">
+                        <h4 style="color: #10b981;">✅ تم التشفير بنجاح!</h4>
+                        <p><strong>الخوارزمية:</strong> ${result.data.algorithm}</p>
+                        <p><strong>البيانات المشفرة:</strong></p>
+                        <div style="background: #0f172a; padding: 10px; border-radius: 5px; word-break: break-all; font-family: monospace;">
+                            ${result.data.encrypted_data}
+                        </div>
+                    </div>
+                `;
+            } else {
+                resultDiv.innerHTML = `<div style="color: #ef4444;">❌ خطأ: ${result.error}</div>`;
+            }
+        }
+
+        // Decrypt Data
+        async function decryptData() {
+            const input = document.getElementById('decryptInput').value;
+            if (!input) {
+                alert('الرجاء إدخال بيانات مشفرة');
+                return;
+            }
+
+            const resultDiv = document.getElementById('decryptResult');
+            resultDiv.innerHTML = '<div class="loading">⏳ جاري فك التشفير...</div>';
+
+            const result = await callAPI('/encryption/decrypt', 'POST', { data: input });
+
+            if (result.success) {
+                resultDiv.innerHTML = `
+                    <div style="background: #1f2937; padding: 15px; border-radius: 8px; margin-top: 10px;">
+                        <h4 style="color: #10b981;">✅ تم فك التشفير بنجاح!</h4>
+                        <p><strong>البيانات الأصلية:</strong></p>
+                        <div style="background: #0f172a; padding: 10px; border-radius: 5px;">
+                            ${result.data.decrypted_data}
+                        </div>
+                    </div>
+                `;
+            } else {
+                resultDiv.innerHTML = `<div style="color: #ef4444;">❌ خطأ: ${result.error}</div>`;
+            }
+        }
+
+        // Load Performance Dashboard
+        async function loadPerformance() {
+            const metrics = await callAPI('/performance/metrics');
+
+            if (!metrics.success) {
+                document.getElementById('content').innerHTML =
+                    `<div class="card"><h4>⚠️ خطأ</h4><p>${metrics.error}</p></div>`;
+                return;
+            }
+
+            const data = metrics.data;
+
+            document.getElementById('content').innerHTML = `
+                <h3>⚡ مراقبة الأداء</h3>
+                
+                <div class="grid-2" style="margin-top: 20px;">
+                    <div class="card">
+                        <h4>💻 المعالج (CPU)</h4>
+                        <div class="metric-value">${data.cpu.percent.toFixed(1)}%</div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: ${data.cpu.percent}%"></div>
+                        </div>
+                        <p>الحالة: ${data.cpu.status}</p>
+                        <p>الأنوية: ${data.cpu.cores}</p>
+                    </div>
+                    
+                    <div class="card">
+                        <h4>🧠 الذاكرة (RAM)</h4>
+                        <div class="metric-value">${data.memory.used_gb} / ${data.memory.total_gb} GB</div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: ${data.memory.percent}%"></div>
+                        </div>
+                        <p>الحالة: ${data.memory.status}</p>
+                        <p>الاستخدام: ${data.memory.percent.toFixed(1)}%</p>
+                    </div>
+                    
+                    <div class="card">
+                        <h4>💾 التخزين</h4>
+                        <div class="metric-value">${data.disk.used_gb} / ${data.disk.total_gb} GB</div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: ${data.disk.percent}%"></div>
+                        </div>
+                        <p>الحالة: ${data.disk.status}</p>
+                        <p>الاستخدام: ${data.disk.percent.toFixed(1)}%</p>
+                    </div>
+                    
+                    <div class="card">
+                        <h4>🌐 الشبكة</h4>
+                        <div class="metric-value">${data.network.status}</div>
+                        <p>المُرسل: ${(data.network.bytes_sent / 1024 / 1024).toFixed(2)} MB</p>
+                        <p>المُستقبل: ${(data.network.bytes_recv / 1024 / 1024).toFixed(2)} MB</p>
+                    </div>
+                </div>
+            `;
+
+            // Auto-refresh every 3 seconds
+            refreshInterval = setInterval(loadPerformance, 3000);
+        }
+
+        // Load Security
+        function loadSecurity() {
+            document.getElementById('content').innerHTML = `
+                <h3>🛡️ فحص الأمان</h3>
+                
+                <div class="card" style="margin-top: 20px;">
+                    <h4>بدء فحص أمني شامل</h4>
+                    <p>سيتم فحص النظام بحثاً عن التهديدات والثغرات الأمنية</p>
+                    <button class="btn btn-warning" onclick="runSecurityScan()">🔍 بدء الفحص</button>
+                    
+                    <div id="securityResults" style="margin-top: 20px;"></div>
+                </div>
+            `;
+        }
+
+        // Run Security Scan
+        async function runSecurityScan() {
+            const resultsDiv = document.getElementById('securityResults');
+            resultsDiv.innerHTML = '<div class="loading">⏳ جاري فحص النظام...</div>';
+
+            const result = await callAPI('/security/scan', 'POST');
+
+            if (result.success) {
+                const threats = result.data.threats || [];
+                let threatsHTML = '';
+
+                threats.forEach((threat, index) => {
+                    threatsHTML += `
+                        <div style="background: #1f2937; padding: 15px; border-radius: 8px; margin: 10px 0;">
+                            <h5>${index + 1}. ${threat.type}</h5>
+                            <p>المستوى: ${threat.level}</p>
+                            <p>IP المصدر: ${threat.ip}</p>
+                            <p>الحالة: ${threat.blocked ? '✅ محجوب' : '⚠️ نشط'}</p>
+                        </div>
+                    `;
+                });
+
+                resultsDiv.innerHTML = `
+                    <div style="background: #10b981; padding: 15px; border-radius: 8px; color: white;">
+                        <h4>✅ تم إكمال الفحص الأمني</h4>
+                        <p>التهديدات المكتشفة: ${result.data.threats_detected}</p>
+                        <p>مستوى الأمان: ${result.data.security_level}</p>
+                    </div>
+                    ${threatsHTML}
+                `;
+            } else {
+                resultsDiv.innerHTML = `<div style="color: #ef4444;">❌ خطأ: ${result.error}</div>`;
+            }
+        }
+
+        // Load Settings
+        function loadSettings() {
+            document.getElementById('content').innerHTML = `
+                <h3>⚙️ إعدادات النظام</h3>
+                
+                <div class="card" style="margin-top: 20px;">
+                    <h4>الإعدادات العامة</h4>
+                    <label>اسم النظام:</label>
+                    <input type="text" id="systemName" value="CryptoMind Matrix">
+                    
+                    <label>مهلة الجلسة (دقيقة):</label>
+                    <input type="number" id="sessionTimeout" value="30">
+                    
+                    <button class="btn btn-success" onclick="saveSettings()">💾 حفظ الإعدادات</button>
+                </div>
+                
+                <div class="card" style="margin-top: 20px;">
+                    <h4>إدارة النظام</h4>
+                    <button class="btn btn-success" onclick="restartSystem()">🔄 إعادة تشغيل النظام</button>
+                    <button class="btn btn-danger">⛔ إيقاف النظام</button>
+                    
+                    <div id="systemActions" style="margin-top: 15px;"></div>
+                </div>
+            `;
+        }
+
+        // Save Settings
+        async function saveSettings() {
+            const settings = {
+                systemName: document.getElementById('systemName').value,
+                sessionTimeout: parseInt(document.getElementById('sessionTimeout').value)
+            };
+
+            const result = await callAPI('/settings/update', 'POST', settings);
+
+            if (result.success) {
+                alert('✅ تم حفظ الإعدادات بنجاح');
+            } else {
+                alert('❌ خطأ: ' + result.error);
+            }
+        }
+
+        // Restart System
+        async function restartSystem() {
+            if (!confirm('هل أنت متأكد من إعادة تشغيل النظام؟')) {
+                return;
+            }
+
+            const actionsDiv = document.getElementById('systemActions');
+            actionsDiv.innerHTML = '<div class="loading">⏳ جاري إعادة التشغيل...</div>';
+
+            const result = await callAPI('/system/restart', 'POST');
+
+            if (result.success) {
+                actionsDiv.innerHTML = `<div style="color: #10b981;">✅ ${result.message}</div>`;
+            } else {
+                actionsDiv.innerHTML = `<div style="color: #ef4444;">❌ خطأ: ${result.error}</div>`;
+            }
+        }
+
+        // Update system status badge
+        async function updateStatusBadge() {
+            const health = await callAPI('/health');
+            const badge = document.getElementById('systemStatus');
+
+            if (health.status === 'healthy') {
+                badge.textContent = '✅ النظام يعمل بشكل طبيعي';
+                badge.style.background = '#10b981';
+            } else {
+                badge.textContent = '⚠️ النظام في وضع Demo';
+                badge.style.background = '#f59e0b';
+            }
+        }
+
+        // Initialize on load
+        window.onload = async function () {
+            await updateStatusBadge();
+            await showSection('dashboard');
+
+            // Update status badge every 10 seconds
+            setInterval(updateStatusBadge, 10000);
+        };
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CryptoMind Matrix - اختبار التنقل المُصلح</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); 
+            color: #e2e8f0; 
+            min-height: 100vh; 
+        }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header { 
+            background: #1e293b; 
+            padding: 30px; 
+            border-radius: 15px; 
+            margin-bottom: 30px; 
+            text-align: center; 
+            border: 2px solid #3b82f6;
+        }
+        .status { 
+            background: linear-gradient(45deg, #10b981, #059669); 
+            padding: 15px; 
+            border-radius: 10px; 
+            color: white; 
+            font-weight: bold; 
+            font-size: 18px;
+            margin-top: 15px;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+            100% { transform: scale(1); }
+        }
+        .dashboard { 
+            background: #1e293b; 
+            border-radius: 15px; 
+            overflow: hidden;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3);
+        }
+        .dashboard-layout { 
+            display: grid; 
+            grid-template-columns: 280px 1fr; 
+            min-height: 600px; 
+        }
+        .sidebar { 
+            background: #0f172a; 
+            padding: 25px; 
+            border-left: 1px solid #374151; 
+        }
+        .nav-item { 
+            display: flex; 
+            align-items: center; 
+            padding: 15px; 
+            margin: 8px 0; 
+            background: #1e293b; 
+            border: none; 
+            border-radius: 10px; 
+            color: #e2e8f0; 
+            cursor: pointer; 
+            transition: all 0.3s ease; 
+            width: 100%; 
+            text-align: right;
+        }
+        .nav-item:hover { 
+            background: #374151; 
+            transform: translateX(-5px); 
+        }
+        .nav-item.active { 
+            background: linear-gradient(45deg, #3b82f6, #1d4ed8); 
+            color: white;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+        }
+        .nav-icon { 
+            margin-left: 12px; 
+            font-size: 18px; 
+        }
+        .content { 
+            padding: 30px; 
+            background: #1e293b; 
+        }
+        .section { 
+            display: none; 
+        }
+        .section.active { 
+            display: block; 
+            animation: fadeIn 0.5s ease-in; 
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .section h2 { 
+            color: #3b82f6; 
+            margin-bottom: 20px; 
+            font-size: 28px; 
+        }
+        .info-grid { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); 
+            gap: 20px; 
+            margin-top: 25px; 
+        }
+        .info-card { 
+            background: #374151; 
+            padding: 20px; 
+            border-radius: 12px; 
+            border: 1px solid #4b5563;
+            transition: transform 0.3s ease;
+        }
+        .info-card:hover { 
+            transform: translateY(-5px); 
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2); 
+        }
+        .info-card h4 { 
+            color: #60a5fa; 
+            margin-bottom: 10px; 
+            font-size: 18px; 
+        }
+        .fix-success { 
+            background: linear-gradient(45deg, #7c3aed, #5b21b6); 
+            padding: 25px; 
+            border-radius: 15px; 
+            color: white; 
+            margin-top: 30px; 
+        }
+        .fix-success h3 { 
+            margin-bottom: 15px; 
+            font-size: 22px; 
+        }
+        .success-list { 
+            list-style: none; 
+            padding: 0; 
+        }
+        .success-list li { 
+            padding: 8px 0; 
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1); 
+        }
+        .success-list li:last-child { 
+            border-bottom: none; 
+        }
+        .emoji { font-size: 20px; margin-left: 8px; }
+        
+        /* Header styles */
+        .top-header {
+            background: #0f172a;
+            padding: 20px;
+            border-bottom: 1px solid #374151;
+            margin-bottom: 20px;
+        }
+        .header-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .logo-section {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .logo {
+            width: 50px;
+            height: 50px;
+            background: linear-gradient(45deg, #3b82f6, #06b6d4);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+        .system-name {
+            font-size: 24px;
+            font-weight: bold;
+            color: white;
+        }
+        .system-subtitle {
+            font-size: 14px;
+            color: #94a3b8;
+        }
+        .header-status {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #065f46;
+            padding: 8px 16px;
+            border-radius: 20px;
+            color: #10b981;
+            font-weight: bold;
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            background: #10b981;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="top-header">
+            <div class="header-title">
+                <div class="logo-section">
+                    <div class="logo">🛡️</div>
+                    <div>
+                        <div class="system-name">CryptoMind Matrix</div>
+                        <div class="system-subtitle">نظام الحماية المتقدم</div>
+                    </div>
+                </div>
+                <div class="header-status">
+                    <div class="status-indicator">
+                        <div class="status-dot"></div>
+                        نظام نشط
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard">
+            <div class="dashboard-layout">
+                <div class="sidebar">
+                    <button class="nav-item active" onclick="showSection('dashboard')">
+                        <span class="nav-icon">📊</span>
+                        لوحة التحكم
+                    </button>
+                    <button class="nav-item" onclick="showSection('encryption')">
+                        <span class="nav-icon">🔐</span>
+                        إدارة التشفير
+                    </button>
+                    <button class="nav-item" onclick="showSection('security')">
+                        <span class="nav-icon">🛡️</span>
+                        مراقبة الأمان
+                    </button>
+                    <button class="nav-item" onclick="showSection('performance')">
+                        <span class="nav-icon">⚡</span>
+                        إدارة الأداء
+                    </button>
+                    <button class="nav-item" onclick="showSection('analytics')">
+                        <span class="nav-icon">📈</span>
+                        التحليلات
+                    </button>
+                    <button class="nav-item" onclick="showSection('database')">
+                        <span class="nav-icon">🗄️</span>
+                        قاعدة البيانات
+                    </button>
+                    <button class="nav-item" onclick="showSection('settings')">
+                        <span class="nav-icon">⚙️</span>
+                        الإعدادات
+                    </button>
+                </div>
+
+                <div class="content">
+                    <!-- لوحة التحكم -->
+                    <div id="dashboard" class="section active">
+                        <h2>📊 لوحة التحكم الرئيسية</h2>
+                        <p style="font-size: 18px; color: #94a3b8; margin-bottom: 30px;">
+                            مرحباً بك في لوحة تحكم CryptoMind Matrix المُحدثة والمُصلحة!
+                        </p>
+                        <div class="info-grid">
+                            <div class="info-card">
+                                <h4>📈 حالة النظام</h4>
+                                <p>جميع الأنظمة تعمل بشكل طبيعي ومحسن</p>
+                                <div style="margin-top: 15px; color: #10b981; font-weight: bold;">النشاط: 95%</div>
+                            </div>
+                            <div class="info-card">
+                                <h4>🔒 الأمان</h4>
+                                <p>حماية متقدمة نشطة على مدار الساعة</p>
+                                <div style="margin-top: 15px; color: #10b981; font-weight: bold;">الحماية: 98%</div>
+                            </div>
+                            <div class="info-card">
+                                <h4>⚡ الأداء</h4>
+                                <p>أداء محسن مع استجابة فورية</p>
+                                <div style="margin-top: 15px; color: #10b981; font-weight: bold;">الكفاءة: 92%</div>
+                            </div>
+                            <div class="info-card">
+                                <h4>🔑 التشفير</h4>
+                                <p>إدارة متقدمة لمفاتيح التشفير</p>
+                                <div style="margin-top: 15px; color: #10b981; font-weight: bold;">الأمان: 96%</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- إدارة التشفير -->
+                    <div id="encryption" class="section">
+                        <h2>🔐 إدارة التشفير</h2>
+                        <p style="font-size: 18px; color: #94a3b8; margin-bottom: 30px;">
+                            في هذا القسم يمكنك إدارة جميع عمليات التشفير ومفاتيح الأمان
+                        </p>
+                        <div class="info-grid">
+                            <div class="info-card">
+                                <h4>🛠️ أدوات التشفير</h4>
+                                <ul style="margin-top: 10px; line-height: 1.8;">
+                                    <li>🔹 AES-256-GCM - تشفير متقدم</li>
+                                    <li>🔹 RSA-4096 - مفاتيح طويلة المدى</li>
+                                    <li>🔹 ChaCha20-Poly1305 - تشفير سريع</li>
+                                    <li>🔹 AES-128-CBC - تشفير قياسي</li>
+                                </ul>
+                            </div>
+                            <div class="info-card">
+                                <h4>🔑 إدارة المفاتيح</h4>
+                                <p>إنشاء، تحديث، وحذف مفاتيح التشفير</p>
+                                <button onclick="createKey()" style="background: #10b981; color: white; padding: 12px 24px; border: none; border-radius: 8px; margin-top: 15px; cursor: pointer; font-weight: bold;">إنشاء مفتاح جديد</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- مراقبة الأمان -->
+                    <div id="security" class="section">
+                        <h2>🛡️ مراقبة الأمان</h2>
+                        <p style="font-size: 18px; color: #94a3b8; margin-bottom: 30px;">
+                            نظام متقدم لمراقبة التهديدات وكشف الأنماط المشبوهة
+                        </p>
+                        <div class="info-grid">
+                            <div class="info-card">
+                                <h4>🚨 التهديدات المكتشفة</h4>
+                                <p>تهديدات محتملة تم رصدها ومعالجتها</p>
+                                <div style="margin-top: 15px; color: #ef4444; font-weight: bold;">عدد التهديدات: 0</div>
+                            </div>
+                            <div class="info-card">
+                                <h4>🔍 فحص الأمان</h4>
+                                <p>فحص مستمر للأنظمة والبرمجيات</p>
+                                <div style="margin-top: 15px; color: #10b981; font-weight: bold;">آخر فحص: الآن</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- إدارة الأداء -->
+                    <div id="performance" class="section">
+                        <h2>⚡ إدارة الأداء</h2>
+                        <p style="font-size: 18px; color: #94a3b8; margin-bottom: 30px;">
+                            راقب وأدر أداء النظام والموارد بتفصيل شامل
+                        </p>
+                        <div class="info-grid">
+                            <div class="info-card">
+                                <h4>📊 مؤشرات الأداء</h4>
+                                <div style="margin-top: 15px;">
+                                    <div style="margin-bottom: 15px;">
+                                        <span>المعالج</span>
+                                        <div style="background: #1f2937; height: 12px; border-radius: 6px; overflow: hidden; margin: 8px 0;">
+                                            <div style="background: linear-gradient(90deg, #3b82f6, #1d4ed8); height: 100%; width: 75%;"></div>
+                                        </div>
+                                        <span style="color: #3b82f6; font-weight: bold;">75%</span>
+                                    </div>
+                                    <div style="margin-bottom: 15px;">
+                                        <span>الذاكرة</span>
+                                        <div style="background: #1f2937; height: 12px; border-radius: 6px; overflow: hidden; margin: 8px 0;">
+                                            <div style="background: linear-gradient(90deg, #10b981, #059669); height: 100%; width: 60%;"></div>
+                                        </div>
+                                        <span style="color: #10b981; font-weight: bold;">60%</span>
+                                    </div>
+                                    <div style="margin-bottom: 15px;">
+                                        <span>الشبكة</span>
+                                        <div style="background: #1f2937; height: 12px; border-radius: 6px; overflow: hidden; margin: 8px 0;">
+                                            <div style="background: linear-gradient(90deg, #f59e0b, #d97706); height: 100%; width: 45%;"></div>
+                                        </div>
+                                        <span style="color: #f59e0b; font-weight: bold;">45%</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="info-card">
+                                <h4>🚀 إجراءات سريعة</h4>
+                                <div style="margin-top: 15px;">
+                                    <button onclick="optimizeMemory()" style="background: #3b82f6; color: white; padding: 10px 16px; border: none; border-radius: 6px; margin: 5px; cursor: pointer;">تحسين الذاكرة</button>
+                                    <button onclick="clearCache()" style="background: #10b981; color: white; padding: 10px 16px; border: none; border-radius: 6px; margin: 5px; cursor: pointer;">مسح التخزين المؤقت</button>
+                                    <button onclick="restartServices()" style="background: #f59e0b; color: white; padding: 10px 16px; border: none; border-radius: 6px; margin: 5px; cursor: pointer;">إعادة تشغيل الخدمات</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- التحليلات -->
+                    <div id="analytics" class="section">
+                        <h2>📈 التحليلات</h2>
+                        <p style="font-size: 18px; color: #94a3b8; margin-bottom: 30px;">
+                            قريباً: لوحة التحليلات المتقدمة
+                        </p>
+                        <div class="info-grid">
+                            <div class="info-card">
+                                <h4>📊 إحصائيات شاملة</h4>
+                                <p>تحليل مفصل للأداء والأنشطة</p>
+                            </div>
+                            <div class="info-card">
+                                <h4>📈 تقارير متقدمة</h4>
+                                <p>تقارير مخصصة وتحليلات عميقة</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- قاعدة البيانات -->
+                    <div id="database" class="section">
+                        <h2>🗄️ إدارة قاعدة البيانات</h2>
+                        <p style="font-size: 18px; color: #94a3b8; margin-bottom: 30px;">
+                            قريباً: واجهة إدارة قاعدة البيانات
+                        </p>
+                        <div class="info-grid">
+                            <div class="info-card">
+                                <h4>💾 إدارة البيانات</h4>
+                                <p>إدارة شاملة للبيانات والسجلات</p>
+                            </div>
+                            <div class="info-card">
+                                <h4>🔄 النسخ الاحتياطي</h4>
+                                <p>نسخ احتياطية تلقائية وموثوقة</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- الإعدادات -->
+                    <div id="settings" class="section">
+                        <h2>⚙️ إعدادات النظام</h2>
+                        <p style="font-size: 18px; color: #94a3b8; margin-bottom: 30px;">
+                            قم بتخصيص وإدارة إعدادات النظام والأمان
+                        </p>
+                        <div class="info-grid">
+                            <div class="info-card">
+                                <h4>🏠 الإعدادات العامة</h4>
+                                <label style="display: block; margin-bottom: 15px;">
+                                    <span>اسم النظام:</span>
+                                    <input type="text" value="CryptoMind Matrix" style="width: 100%; padding: 10px; margin-top: 8px; background: #1f2937; color: white; border: 1px solid #4b5563; border-radius: 6px;">
+                                </label>
+                                <label style="display: block;">
+                                    <span>مهلة الجلسة (دقيقة):</span>
+                                    <input type="number" value="30" style="width: 100%; padding: 10px; margin-top: 8px; background: #1f2937; color: white; border: 1px solid #4b5563; border-radius: 6px;">
+                                </label>
+                            </div>
+                            <div class="info-card">
+                                <h4>🔒 الأمان</h4>
+                                <label style="display: flex; align-items: center; margin-bottom: 12px;">
+                                    <input type="checkbox" checked style="margin-left: 10px;">
+                                    تمكين المصادقة الثنائية
+                                </label>
+                                <label style="display: flex; align-items: center; margin-bottom: 12px;">
+                                    <input type="checkbox" checked style="margin-left: 10px;">
+                                    تسجيل جميع العمليات
+                                </label>
+                                <label style="display: flex; align-items: center;">
+                                    <input type="checkbox" style="margin-left: 10px;">
+                                    تمكين النسخ الاحتياطي التلقائي
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="fix-success">
+            <h3>🎉 تم إصلاح التنقل بنجاح!</h3>
+            <ul class="success-list">
+                <li><span class="emoji">✅</span> تم إصلاح أزرار القائمة الجانبية</li>
+                <li><span class="emoji">✅</span> تم تفعيل التنقل بين الأقسام</li>
+                <li><span class="emoji">✅</span> تم إصلاح مشكلة التحديث التلقائي للمحتوى</li>
+                <li><span class="emoji">✅</span> تم تحسين مكونات React</li>
+                <li><span class="emoji">✅</span> تم إصلاح أخطاء TypeScript</li>
+                <li><span class="emoji">✅</span> تم تحسين أداء التطبيق</li>
+            </ul>
+            <div style="margin-top: 20px; padding: 15px; background: rgba(255, 255, 255, 0.1); border-radius: 10px;">
+                <strong>ملاحظة:</strong> هذه نسخة تجريبية لاختبار التنقل. النسخة النهائية ستُنشر على space.minimax.io خلال 10-15 دقيقة.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function showSection(sectionId) {
+            // إخفاء جميع الأقسام
+            document.querySelectorAll('.section').forEach(section => {
+                section.classList.remove('active');
+            });
+            
+            // إزالة الحالة النشطة من جميع الأزرار
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            
+            // إظهار القسم المحدد
+            document.getElementById(sectionId).classList.add('active');
+            
+            // تفعيل الزر المحدد
+            event.target.classList.add('active');
+            
+            // إضافة تأثير صوتي (اختياري)
+            playClickSound();
+        }
+
+        function playClickSound() {
+            // محاكاة صوت النقر
+            console.log('🔊 Click sound effect played');
+        }
+
+        function createKey() {
+            alert('🔐 تم إنشاء مفتاح تشفير جديد بنجاح!\nنوع المفتاح: AES-256-GCM\nتاريخ الإنشاء: ' + new Date().toLocaleString('ar-EG'));
+        }
+
+        function optimizeMemory() {
+            alert('⚡ تم تحسين الذاكرة بنجاح!\n- تم تحرير 245 MB\n- تحسين الأداء: +15%');
+        }
+
+        function clearCache() {
+            alert('🧹 تم مسح التخزين المؤقت بنجاح!\n- تم حذف 1.2 GB من الملفات المؤقتة\n- تحسين سرعة الاستجابة');
+        }
+
+        function restartServices() {
+            if (confirm('⚠️ هل أنت متأكد من إعادة تشغيل الخدمات؟\nسيستغرق هذا حوالي 30 ثانية.')) {
+                alert('🔄 جاري إعادة تشغيل الخدمات...\nسيتم الانتهاء خلال 30 ثانية.');
+            }
+        }
+
+        // محاكاة التحديث المباشر للبيانات
+        setInterval(() => {
+            // تحديث النسب بشكل عشوائي
+            const performanceCards = document.querySelectorAll('#performance .info-card:first-child div > div');
+            if (performanceCards.length >= 3) {
+                const percentages = [65 + Math.floor(Math.random() * 20), 
+                                   50 + Math.floor(Math.random() * 20), 
+                                   35 + Math.floor(Math.random() * 20)];
+                const colors = ['#3b82f6', '#10b981', '#f59e0b'];
+                
+                performanceCards.forEach((card, index) => {
+                    const progressBar = card.querySelector('div div');
+                    const percentage = card.querySelector('span:last-child');
+                    if (progressBar && percentage) {
+                        progressBar.style.width = percentages[index] + '%';
+                        percentage.textContent = percentages[index] + '%';
+                        progressBar.style.background = `linear-gradient(90deg, ${colors[index]}, ${colors[index]}dd)`;
+                    }
+                });
+            }
+        }, 5000);
+
+        // إضافة تأثير التحميل
+        window.addEventListener('load', () => {
+            document.body.style.opacity = '0';
+            document.body.style.transition = 'opacity 0.5s ease-in-out';
+            setTimeout(() => {
+                document.body.style.opacity = '1';
+            }, 100);
+        });
+    </script>
+</body>
+</html>

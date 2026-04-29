@@ -1,0 +1,237 @@
+/* Custom styles for CryptoMind Matrix Download Page */
+
+/* RTL Support */
+* {
+    direction: rtl;
+    text-align: right;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #1e293b;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #3b82f6;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #2563eb;
+}
+
+/* Enhanced animations */
+@keyframes float {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-20px); }
+}
+
+.floating {
+    animation: float 6s ease-in-out infinite;
+}
+
+/* Code highlighting */
+.code-preview {
+    position: relative;
+}
+
+.code-preview::before {
+    content: attr(data-language);
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    background: #374151;
+    color: #9ca3af;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-family: 'Courier New', monospace;
+}
+
+/* File item hover effects */
+.file-item {
+    transition: all 0.3s ease;
+    cursor: pointer;
+}
+
+.file-item:hover {
+    background: #374151 !important;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(0,0,0,0.2);
+}
+
+/* Button enhancements */
+.btn-gradient {
+    background: linear-gradient(45deg, #3b82f6, #8b5cf6);
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+.btn-gradient::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(45deg, transparent, rgba(255,255,255,0.2), transparent);
+    transition: left 0.5s ease;
+}
+
+.btn-gradient:hover::before {
+    left: 100%;
+}
+
+/* Modal enhancements */
+#codeModal {
+    backdrop-filter: blur(8px);
+    animation: fadeIn 0.3s ease;
+}
+
+#codeModal > div {
+    animation: slideUp 0.3s ease;
+}
+
+@keyframes slideUp {
+    from { 
+        opacity: 0; 
+        transform: translateY(50px) scale(0.95); 
+    }
+    to { 
+        opacity: 1; 
+        transform: translateY(0) scale(1); 
+    }
+}
+
+/* Stats cards enhancements */
+.stats-card {
+    transition: all 0.3s ease;
+    cursor: pointer;
+}
+
+.stats-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 15px 35px rgba(0,0,0,0.3);
+}
+
+/* Loading spinner */
+.spinner {
+    display: inline-block;
+    width: 20px;
+    height: 20px;
+    border: 3px solid rgba(255,255,255,.3);
+    border-radius: 50%;
+    border-top-color: #fff;
+    animation: spin 1s ease-in-out infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+/* Responsive enhancements */
+@media (max-width: 768px) {
+    .gradient-bg h1 {
+        font-size: 3rem !important;
+    }
+    
+    .stats-card {
+        padding: 12px 16px;
+    }
+    
+    .file-item {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+    }
+    
+    .file-item .flex {
+        width: 100%;
+        justify-content: space-between;
+    }
+}
+
+/* Dark theme enhancements */
+body {
+    background: #0f172a;
+    color: #e2e8f0;
+}
+
+/* Custom utilities */
+.text-shadow {
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+}
+
+.backdrop-blur {
+    backdrop-filter: blur(10px);
+}
+
+/* File type icons */
+.file-python::before { content: "🐍"; margin-left: 8px; }
+.file-md::before { content: "📄"; margin-left: 8px; }
+.file-txt::before { content: "📝"; margin-left: 8px; }
+.file-zip::before { content: "📦"; margin-left: 8px; }
+.file-pdf::before { content: "📋"; margin-left: 8px; }
+
+/* Enhanced gradient backgrounds */
+.gradient-blue {
+    background: linear-gradient(135deg, #1e3a8a, #3b82f6, #06b6d4);
+}
+
+.gradient-purple {
+    background: linear-gradient(135deg, #581c87, #7c3aed, #a855f7);
+}
+
+.gradient-green {
+    background: linear-gradient(135deg, #14532d, #16a34a, #22c55e);
+}
+
+.gradient-orange {
+    background: linear-gradient(135deg, #c2410c, #ea580c, #f97316);
+}
+
+/* Success animations */
+@keyframes checkMark {
+    0% { transform: scale(0); }
+    50% { transform: scale(1.2); }
+    100% { transform: scale(1); }
+}
+
+.success-check {
+    animation: checkMark 0.6s ease-in-out;
+}
+
+/* Enhanced focus states */
+button:focus,
+a:focus {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+}
+
+/* Custom selection */
+::selection {
+    background: #3b82f6;
+    color: white;
+}
+
+::-moz-selection {
+    background: #3b82f6;
+    color: white;
+}
+
+/* Print styles */
+@media print {
+    .gradient-bg {
+        background: #1e3a8a !important;
+    }
+    
+    button {
+        display: none !important;
+    }
+}

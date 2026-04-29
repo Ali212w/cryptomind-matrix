@@ -1,0 +1,19 @@
+User-agent: *
+Allow: /
+
+# Sitemap
+Sitemap: https://970bnt31cp1c.space.minimax.io/sitemap.xml
+
+# Crawl delay
+Crawl-delay: 1
+
+# Disallow sensitive directories
+Disallow: /logs/
+Disallow: /tests/
+Disallow: /.git/
+Disallow: /*.py$
+
+# Allow important files
+Allow: /public/
+Allow: /*.md
+Allow: /*.txt
